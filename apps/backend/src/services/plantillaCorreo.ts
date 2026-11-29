@@ -191,14 +191,14 @@ function accionesRecomendadas(tipo: string): string[] {
   }
   if (tipo === 'presion_baja') {
     return [
-      'Inspeccionar la presión en el manómetro y verificar el estado de la bomba y la válvula principal.',
+      'Inspeccionar la presión en el manómetro y verificar el estado de la bomba y las conexiones.',
       'Revisar el tramo monitoreado en busca de pérdida de carga o fuga silenciosa.',
       'Marcar la alerta como "En atención" desde el dashboard de HydroSense al iniciar la revisión.',
     ]
   }
   return [
     'Acudir al punto estimado en la tubería para confirmar visualmente la fuga.',
-    'Evaluar el cierre de la válvula principal o el paro de bomba para detener la pérdida de agua.',
+    'Detener la bomba o cortar el suministro manual para evitar pérdida de agua.',
     'Registrar la atención y el diagnóstico en el dashboard de HydroSense para mantener la bitácora.',
   ]
 }
@@ -440,6 +440,259 @@ export function construirCorreoAlerta(datos: DatosCorreoAlerta): { subject: stri
     '',
     'Acciones recomendadas:',
     ...pasos.map((p, i) => `  ${i + 1}. ${p}`),
+    '',
+    `Dashboard: ${datos.dashboardUrl}`,
+  ].join('\n')
+
+  return { subject, html, text }
+}
+
+export interface DatosCorreoCierre {
+  codigo: string
+  tipo: string
+  estadoFinal: 'resuelta' | 'falsa_alarma'
+  cerradaPor: string
+  rolCierre: string
+  comentario?: string | null
+  tuberia?: string | null
+  materialTuberia?: string | null
+  diametroMm?: number | null
+  longitudM?: number | null
+  pinza?: string | null
+  posicionEstimadaM?: number | null
+  detectadaEn: string
+  cerradaEn: string
+  actuadoresRestablecidos: boolean
+  alertasAbiertas: number
+  destinatarioNombre: string
+  destinatarioCorreo: string
+  destinatarioRol: string
+  dashboardUrl: string
+}
+
+function formatearDuracion(inicioIso: string, finIso: string): string {
+  const ms = Math.max(0, Date.parse(finIso) - Date.parse(inicioIso))
+  if (!Number.isFinite(ms)) return '—'
+  const seg = Math.round(ms / 1000)
+  if (seg < 60) return `${seg} s`
+  const min = Math.floor(seg / 60)
+  const restSeg = seg % 60
+  if (min < 60) return restSeg > 0 ? `${min} min ${restSeg} s` : `${min} min`
+  const horas = Math.floor(min / 60)
+  const restMin = min % 60
+  return restMin > 0 ? `${horas} h ${restMin} min` : `${horas} h`
+}
+
+export function construirCorreoCierre(datos: DatosCorreoCierre): { subject: string; html: string; text: string } {
+  const esResuelta = datos.estadoFinal === 'resuelta'
+  const acento = esResuelta ? '#0f9d6e' : '#0d9488'
+  const fondoSuave = esResuelta ? '#ecfdf5' : '#f0fdfa'
+  const bordeSuave = esResuelta ? '#a7f3d0' : '#99f6e4'
+  const pillTexto = esResuelta ? 'ALERTA RESUELTA' : 'FALSA ALARMA'
+  const etiquetaEstado = esResuelta
+    ? '✅ INCIDENCIA RESUELTA · OPERACIÓN NORMALIZADA'
+    : '✅ INCIDENCIA DESCARTADA · FALSA ALARMA'
+  const tipoLegible = NOMBRE_TIPO[datos.tipo] ?? datos.tipo
+  const rolDest = NOMBRE_ROL[datos.destinatarioRol] ?? datos.destinatarioRol
+  const rolAtendio = NOMBRE_ROL[datos.rolCierre] ?? datos.rolCierre
+  const tuberiaTexto = datos.tuberia ?? 'Lazo principal'
+  const tuberiaSub =
+    [
+      datos.materialTuberia ? datos.materialTuberia.toUpperCase() : null,
+      datos.diametroMm ? `${datos.diametroMm} mm` : null,
+      datos.longitudM ? `${datos.longitudM} m` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Tubería monitoreada'
+
+  const eventoSub = [
+    datos.pinza ? `Pinza ${datos.pinza}` : null,
+    datos.posicionEstimadaM !== null && datos.posicionEstimadaM !== undefined ? `~${datos.posicionEstimadaM.toFixed(2)} m` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'Monitoreo continuo'
+
+  const duracion = formatearDuracion(datos.detectadaEn, datos.cerradaEn)
+  const fechaCierre = formatearFecha(datos.cerradaEn)
+  const fechaInicio = formatearFecha(datos.detectadaEn)
+
+  const estadoSistema = datos.actuadoresRestablecidos
+    ? 'Torreta regresada a verde · Sirena apagada · Operación normalizada'
+    : datos.alertasAbiertas > 0
+      ? `Torreta y sirena continúan activas · Quedan ${datos.alertasAbiertas} alerta(s) pendiente(s)`
+      : 'Cierre registrado en bitácora · Actuadores físicos en modo manual'
+
+  const titulo = esResuelta
+    ? `Alerta ${datos.codigo} resuelta por ${datos.cerradaPor}`
+    : `Alerta ${datos.codigo} cerrada como falsa alarma`
+
+  const resumen = esResuelta
+    ? `${datos.cerradaPor} confirmó la atención y resolvió la alerta de ${tipoLegible.toLowerCase()} en ${tuberiaTexto}.`
+    : `${datos.cerradaPor} revisó el evento y descartó la alerta de ${tipoLegible.toLowerCase()} en ${tuberiaTexto} como falsa alarma.`
+
+  const subject = esResuelta
+    ? `✅ [HydroSense] ${datos.codigo} resuelta por ${datos.cerradaPor}`
+    : `✅ [HydroSense] ${datos.codigo} cerrada como falsa alarma por ${datos.cerradaPor}`
+
+  const comentarioHtml = datos.comentario
+    ? `
+      <tr>
+        <td style="padding:0 28px 18px 28px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #081b3a;border-radius:10px;">
+            <tr>
+              <td style="padding:12px 16px;">
+                <div style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:#475569;text-transform:uppercase;">
+                  Nota de cierre (${escapar(datos.cerradaPor)})
+                </div>
+                <p style="margin:6px 0 0 0;font-size:13px;line-height:1.5;color:#1e293b;">
+                  &ldquo;${escapar(datos.comentario)}&rdquo;
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>`
+    : ''
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapar(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef3f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17243d;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
+    ${escapar(resumen)}
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef3f8;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dbe4ee;box-shadow:0 12px 32px rgba(6,20,46,0.10);">
+          <!-- HEADER INSTITUCIONAL -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#06142e 0%,#0d2a55 100%);padding:22px 28px;border-bottom:3px solid #11E2EB;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td valign="middle">
+                    <img src="cid:${CID_LOGO_CORREO}" alt="HydroSense" width="190" height="36" style="display:block;border:0;outline:none;text-decoration:none;height:36px;width:auto;" />
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(26,170,117,0.22);border:1px solid #34d399;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.6px;">
+                      ● ${escapar(pillTexto)}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- BANNER VERDE DE RESOLUCIÓN -->
+          <tr>
+            <td style="padding:24px 28px 18px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${fondoSuave};border:1px solid ${bordeSuave};border-left:5px solid ${acento};border-radius:12px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="font-size:11px;font-weight:700;letter-spacing:0.7px;color:${acento};text-transform:uppercase;">
+                          ${escapar(etiquetaEstado)}
+                        </td>
+                        <td align="right">
+                          <span style="display:inline-block;padding:3px 9px;border-radius:6px;background:#ffffff;border:1px solid ${bordeSuave};font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;font-weight:700;color:#081b3a;">
+                            ${escapar(datos.codigo)}
+                          </span>
+                        </td>
+                      </tr>
+                    </table>
+                    <h1 style="margin:10px 0 6px 0;font-size:21px;line-height:1.25;font-weight:700;color:#081b3a;">
+                      ${escapar(titulo)}
+                    </h1>
+                    <p style="margin:0;font-size:14px;line-height:1.55;color:#334155;">
+                      Hola <strong>${escapar(datos.destinatarioNombre)}</strong>: ${escapar(resumen)}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          ${comentarioHtml}
+
+          <!-- RESUMEN DEL CIERRE -->
+          <tr>
+            <td style="padding:0 23px 16px 23px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  ${tarjetaMetrica('Tubería / Tramo', tuberiaTexto, tuberiaSub)}
+                  ${tarjetaMetrica('Evento cerrado', tipoLegible, eventoSub)}
+                </tr>
+                <tr>
+                  ${tarjetaMetrica('Atendida por', datos.cerradaPor, `${rolAtendio} · Duración: ${duracion}`, acento)}
+                  ${tarjetaMetrica('Cerrada el', fechaCierre, `Detectada: ${fechaInicio}`)}
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ESTADO DE ACTUADORES -->
+          <tr>
+            <td style="padding:0 28px 24px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#06142e;border-radius:10px;">
+                <tr>
+                  <td style="padding:12px 16px;">
+                    <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#34d399;text-transform:uppercase;">
+                      Estado actual de los actuadores
+                    </div>
+                    <div style="margin-top:4px;font-size:13px;color:#e2edf8;line-height:1.45;">
+                      ${escapar(estadoSistema)}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- BOTÓN CTA -->
+          <tr>
+            <td align="center" style="padding:0 28px 28px 28px;">
+              <a href="${escapar(datos.dashboardUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;background-color:#081b3a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;border-radius:10px;border:2px solid #34d399;">
+                Ver bitácora en HydroSense &rarr;
+              </a>
+            </td>
+          </tr>
+
+          <!-- PIE DE CORREO -->
+          <tr>
+            <td style="background:#f8fafc;border-top:1px solid #e5eaf0;padding:16px 28px;">
+              <p style="margin:0 0 4px 0;font-size:12px;color:#475569;">
+                Enviado a <strong>${escapar(datos.destinatarioNombre)}</strong> (${escapar(datos.destinatarioCorreo)}) &middot; Rol: ${escapar(rolDest)}
+              </p>
+              <p style="margin:0;font-size:11px;color:#8594a7;">
+                HydroSense &middot; Sistema IoT de Detección de Fugas &middot; Confirmación automática de cierre de alerta.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  const text = [
+    `HYDROSENSE — ${pillTexto} (${datos.codigo})`,
+    titulo,
+    '',
+    `Hola ${datos.destinatarioNombre}:`,
+    resumen,
+    ...(datos.comentario ? ['', `Nota de cierre: "${datos.comentario}"`] : []),
+    '',
+    `Tubería: ${tuberiaTexto} (${tuberiaSub})`,
+    `Evento: ${tipoLegible} (${eventoSub})`,
+    `Atendida por: ${datos.cerradaPor} (${rolAtendio}) | Duración: ${duracion}`,
+    `Cerrada: ${fechaCierre} (Detectada: ${fechaInicio})`,
+    `Estado de actuadores: ${estadoSistema}`,
     '',
     `Dashboard: ${datos.dashboardUrl}`,
   ].join('\n')

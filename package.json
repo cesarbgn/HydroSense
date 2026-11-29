@@ -14,6 +14,7 @@
     "db:test": "docker compose --env-file .env -f infra/docker-compose.yml exec -T mariadb sh /sql/correr_pruebas.sh",
     "seed": "pnpm --filter backend seed",
     "simulador": "pnpm --filter backend simulador",
+    "demo": "pnpm --filter backend demo",
     "test": "pnpm --filter backend test"
   }
 }

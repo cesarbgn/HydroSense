@@ -5,7 +5,7 @@ import { consultar, ejecutar } from '../db/pool.js'
 import { log } from '../log.js'
 import { emitir } from '../realtime.js'
 import { datetimeAIso, msADatetime } from '../tiempo.js'
-import { CID_LOGO_CORREO, construirCorreoAlerta, RUTA_LOGO_CORREO } from './plantillaCorreo.js'
+import { CID_LOGO_CORREO, construirCorreoAlerta, construirCorreoCierre, RUTA_LOGO_CORREO } from './plantillaCorreo.js'
 
 const crearTransporte = () =>
   nodemailer.createTransport({
@@ -236,4 +236,113 @@ export async function enviarCorreoPrueba(solicitadoPor?: string): Promise<{ envi
     total: destinatarios.length,
     error: enviados === 0 ? `No se pudo entregar el correo (${ultimoError ?? 'error SMTP'})` : null,
   }
+}
+
+export interface AvisoCierreAlerta {
+  id_alerta: number
+  id_tuberia: number
+  tipo: string
+  estado_final: 'resuelta' | 'falsa_alarma'
+  cerrada_por: string
+  rol_cierre: string
+  comentario?: string | null
+  pinza?: string | null
+  posicion_estimada_m?: number | null
+  detectada_en: string
+  cerrada_en: string
+  actuadores_restablecidos: boolean
+  alertas_abiertas: number
+}
+
+/** Envía un correo verde de confirmación cuando una alerta se marca como resuelta o falsa alarma. */
+export async function notificarCierreAlerta(cierre: AvisoCierreAlerta) {
+  const [actuadorCorreo] = await consultar<{ id_actuador: number; activo: number; estado_interruptor: string | null }>(
+    `SELECT a.id_actuador, a.activo,
+            (SELECT x.comando FROM accion_actuador x
+              WHERE x.id_actuador = a.id_actuador AND x.comando IN ('encender', 'apagar')
+              ORDER BY x.id_accion DESC LIMIT 1) AS estado_interruptor
+       FROM actuador a
+      WHERE a.tipo = 'correo'
+      ORDER BY a.id_actuador LIMIT 1`,
+  )
+
+  if (actuadorCorreo && (!actuadorCorreo.activo || actuadorCorreo.estado_interruptor === 'apagar')) {
+    log.info(`Actuador de correo desactivado; se omitió el correo de cierre para la alerta ${cierre.id_alerta}`)
+    return
+  }
+
+  const destinatarios = await destinatariosActivos()
+  const tuberia = await obtenerTuberia(cierre.id_tuberia)
+  const envio = config.SMTP_HOST ? crearTransporte() : null
+  const codigo = `ALT-${String(cierre.id_alerta).padStart(2, '0')}`
+  const dashboardUrl = urlDashboard()
+  const attachments = adjuntosLogo()
+  let enviados = 0
+
+  for (const destinatario of destinatarios) {
+    let error: string | null = envio ? null : 'SMTP no configurado'
+    if (envio) {
+      const correo = construirCorreoCierre({
+        codigo,
+        tipo: cierre.tipo,
+        estadoFinal: cierre.estado_final,
+        cerradaPor: cierre.cerrada_por,
+        rolCierre: cierre.rol_cierre,
+        comentario: cierre.comentario ?? null,
+        tuberia: tuberia?.nombre ?? null,
+        materialTuberia: tuberia?.material ?? null,
+        diametroMm: tuberia ? Number(tuberia.diametro_mm) : null,
+        longitudM: tuberia ? Number(tuberia.longitud_m) : null,
+        pinza: cierre.pinza ?? null,
+        posicionEstimadaM: cierre.posicion_estimada_m ?? null,
+        detectadaEn: cierre.detectada_en,
+        cerradaEn: cierre.cerrada_en,
+        actuadoresRestablecidos: cierre.actuadores_restablecidos,
+        alertasAbiertas: cierre.alertas_abiertas,
+        destinatarioNombre: destinatario.nombre,
+        destinatarioCorreo: destinatario.correo,
+        destinatarioRol: destinatario.rol,
+        dashboardUrl,
+      })
+      try {
+        await envio.sendMail({
+          from: `HydroSense Alertas <${config.ALERT_EMAIL_FROM}>`,
+          to: destinatario.correo,
+          subject: correo.subject,
+          text: correo.text,
+          html: correo.html,
+          attachments,
+        })
+        enviados++
+      } catch (causa) {
+        error = (causa as Error).message.slice(0, 255)
+        log.error(`No se pudo enviar el correo de cierre de ${codigo}`, causa)
+      }
+    }
+    await ejecutar('INSERT INTO notificacion (id_alerta, id_usuario, estado, detalle_error) VALUES (?, ?, ?, ?)', [
+      cierre.id_alerta,
+      destinatario.id_usuario,
+      error ? 'fallida' : 'enviada',
+      error,
+    ])
+  }
+
+  if (actuadorCorreo) {
+    const confirmada = enviados > 0 ? msADatetime(Date.now()) : null
+    const { insertId: idAccion } = await ejecutar(
+      "INSERT INTO accion_actuador (id_actuador, id_alerta, origen, comando, confirmada_en) VALUES (?, ?, 'automatico', 'enviar', ?)",
+      [actuadorCorreo.id_actuador, cierre.id_alerta, confirmada],
+    )
+    emitir('actuador', {
+      id_accion: idAccion,
+      id_actuador: actuadorCorreo.id_actuador,
+      tipo: 'correo',
+      comando: 'enviar',
+      origen: 'automatico',
+      ok: enviados > 0,
+      confirmada_en: datetimeAIso(confirmada),
+    })
+  }
+
+  emitir('alerta', { id_alerta: cierre.id_alerta })
 }

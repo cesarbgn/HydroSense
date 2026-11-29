@@ -14,7 +14,7 @@ export const TOPICO = {
 export const PASS_GERENCIA = 'gerencia-1234'
 export const PASS_MANTENIMIENTO = 'mantenimiento-1234'
 
-export const IDS = { tuberia: 0, pinzaA: 0, pinzaB: 0, torreta: 0, sirena: 0, valvula: 0, gerente: 0, tecnico: 0 }
+export const IDS = { tuberia: 0, pinzaA: 0, pinzaB: 0, torreta: 0, sirena: 0, gerente: 0, tecnico: 0 }
 
 /** Deja la BD de pruebas con los mismos catálogos que el seed y sin datos de operación. */
 export async function reiniciarBd() {
@@ -35,7 +35,6 @@ export async function reiniciarBd() {
   const actuador = async (tipo: string) => (await ejecutar('INSERT INTO actuador (id_dispositivo, tipo, nombre) VALUES (?, ?, ?)', [act, tipo, tipo])).insertId
   IDS.torreta = await actuador('torreta')
   IDS.sirena = await actuador('sirena')
-  IDS.valvula = await actuador('valvula')
   invalidarCatalogo()
   reiniciarSeguimiento()
   reiniciarIngesta()

@@ -76,7 +76,6 @@ Texto plano retenido: `online` u `offline`. `offline` se configura como LWT.
 |---|---|
 | `torreta` | `verde`, `amarillo`, `rojo` |
 | `sirena` | `encender`, `apagar` |
-| `valvula` | `abrir`, `cerrar` |
 
 ### `hydrosense/act01/ack`
 

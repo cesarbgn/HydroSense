@@ -86,7 +86,7 @@ export interface Atencion {
 }
 export interface Actuador {
   id_actuador: number
-  tipo: 'torreta' | 'sirena' | 'valvula' | 'correo'
+  tipo: 'torreta' | 'sirena' | 'correo'
   nombre: string
   activo: number
   id_accion: number | null

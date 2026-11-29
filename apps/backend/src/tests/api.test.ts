@@ -4,7 +4,7 @@ import { crearApp } from '../app.js'
 import { consultar, ejecutar, pool } from '../db/pool.js'
 import { publicar } from '../mqtt/cliente.js'
 import { estado } from '../services/estado.js'
-import { contar, enviar, IDS, PASS_GERENCIA, PASS_MANTENIMIENTO, reiniciarBd, TOPICO } from './ayudas.js'
+import { contar, enviar, esperarHasta, IDS, PASS_GERENCIA, PASS_MANTENIMIENTO, reiniciarBd, TOPICO } from './ayudas.js'
 
 vi.mock('../mqtt/cliente.js', () => ({ publicar: vi.fn(async () => undefined) }))
 
@@ -130,6 +130,29 @@ describe('alertas', () => {
     const id = await crear()
     await request(app).patch(`/api/alertas/${id}`).set(como(gerente)).send({ estado: 'activa' }).expect(400)
   })
+
+  it('al cerrar la última alerta abierta restablece torreta a verde, apaga sirena y registra correo de cierre', async () => {
+    const id1 = await crear()
+    const id2 = await crear()
+
+    // Cerrar la primera deja otra abierta: no debe apagar los actuadores todavía
+    const r1 = await request(app).patch(`/api/alertas/${id1}`).set(como(tecnico)).send({ estado: 'resuelta', comentario: 'Revisada primera' }).expect(200)
+    expect(r1.body).toMatchObject({ id_alerta: id1, estado: 'resuelta', actuadores_restablecidos: false })
+    await esperarHasta(async () => (await contar('notificacion', 'id_alerta = ?', [id1])) === 2)
+    expect(publicar).not.toHaveBeenCalled()
+
+    // Cerrar la segunda (última abierta): debe mandar verde y apagar + correo de cierre
+    const r2 = await request(app).patch(`/api/alertas/${id2}`).set(como(tecnico)).send({ estado: 'falsa_alarma', comentario: 'Golpe externo' }).expect(200)
+    expect(r2.body).toMatchObject({ id_alerta: id2, estado: 'falsa_alarma', actuadores_restablecidos: true })
+    await esperarHasta(async () => (await contar('notificacion', 'id_alerta = ?', [id2])) === 2 && (await contar('accion_actuador', 'id_alerta = ?', [id2])) === 2)
+    const comandos = vi.mocked(publicar).mock.calls.map(([topico, carga]) => [topico, (carga as { actuador: string; comando: string }).actuador, (carga as { comando: string }).comando])
+    expect(comandos).toEqual(
+      expect.arrayContaining([
+        ['hydrosense/act01/cmd', 'torreta', 'verde'],
+        ['hydrosense/act01/cmd', 'sirena', 'apagar'],
+      ]),
+    )
+  })
 })
 
 describe('umbrales', () => {
@@ -186,16 +209,16 @@ describe('usuarios', () => {
 
 describe('actuadores', () => {
   it('publica en act01/cmd, registra la acción y el ack la confirma', async () => {
-    const { body } = await request(app).post(`/api/actuadores/${IDS.valvula}/comando`).set(como(tecnico)).send({ comando: 'cerrar' }).expect(202)
-    expect(publicar).toHaveBeenCalledWith('hydrosense/act01/cmd', { actuador: 'valvula', comando: 'cerrar', id_accion: body.id_accion })
+    const { body } = await request(app).post(`/api/actuadores/${IDS.torreta}/comando`).set(como(tecnico)).send({ comando: 'rojo' }).expect(202)
+    expect(publicar).toHaveBeenCalledWith('hydrosense/act01/cmd', { actuador: 'torreta', comando: 'rojo', id_accion: body.id_accion })
     const [antes] = await consultar<{ origen: string; id_usuario: number; confirmada_en: string | null }>('SELECT origen, id_usuario, confirmada_en FROM accion_actuador')
     expect(antes).toEqual({ origen: 'manual', id_usuario: IDS.tecnico, confirmada_en: null })
 
     await enviar(TOPICO.ack, { id_accion: body.id_accion, ok: true, ts: Date.now() })
     const lista = await request(app).get('/api/actuadores').set(como(tecnico)).expect(200)
-    const valvula = lista.body.find((a: { id_actuador: number }) => a.id_actuador === IDS.valvula)
-    expect(valvula).toMatchObject({ comando: 'cerrar', origen: 'manual' })
-    expect(valvula.confirmada_en).not.toBeNull()
+    const torreta = lista.body.find((a: { id_actuador: number }) => a.id_actuador === IDS.torreta)
+    expect(torreta).toMatchObject({ comando: 'rojo', origen: 'manual' })
+    expect(torreta.confirmada_en).not.toBeNull()
   })
 
   it('un comando que no aplica al actuador: 400, sin registrar ni publicar', async () => {

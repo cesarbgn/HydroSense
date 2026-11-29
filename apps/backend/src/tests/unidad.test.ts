@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { procesoEsquema, vibracionEsquema } from '../mqtt/esquemas.js'
 import { severidadPorConfianza, severidadPorPresion } from '../services/alertas.js'
 import { normalizarMedicion, normalizarTemperatura } from '../services/ingesta.js'
-import { CID_LOGO_CORREO, construirCorreoAlerta } from '../services/plantillaCorreo.js'
+import { CID_LOGO_CORREO, construirCorreoAlerta, construirCorreoCierre } from '../services/plantillaCorreo.js'
 import { RespaldoRms, type Bandas } from '../services/respaldoRms.js'
 import { Sostenido } from '../services/sostenido.js'
 import { datetimeAIso, isoADatetime, msADatetime } from '../tiempo.js'
@@ -176,5 +176,37 @@ describe('plantilla de correo de alerta', () => {
     expect(correo.subject).toContain('Prueba')
     expect(correo.html).toContain('PRUEBA EXITOSA')
     expect(correo.html).not.toContain('Localización estimada en el tramo')
+  })
+
+  it('genera correo verde de resolución con comentario escapado, duración y estado de actuadores', () => {
+    const correo = construirCorreoCierre({
+      codigo: 'ALT-01',
+      tipo: 'fuga',
+      estadoFinal: 'resuelta',
+      cerradaPor: 'José Ramírez',
+      rolCierre: 'mantenimiento',
+      comentario: 'Se reparó la unión <T>',
+      tuberia: 'Lazo de 4 m',
+      materialTuberia: 'pvc',
+      diametroMm: 25.4,
+      longitudM: 4,
+      pinza: 'B',
+      posicionEstimadaM: 1.85,
+      detectadaEn: '2026-11-29T18:30:00.000Z',
+      cerradaEn: '2026-11-29T18:32:15.000Z',
+      actuadoresRestablecidos: true,
+      alertasAbiertas: 0,
+      destinatarioNombre: 'Carla Mendoza',
+      destinatarioCorreo: 'gerencia@hydrosense.local',
+      destinatarioRol: 'gerencia',
+      dashboardUrl: 'http://localhost:8443/dashboard',
+    })
+    expect(correo.subject).toContain('ALT-01 resuelta por José Ramírez')
+    expect(correo.html).toContain(`cid:${CID_LOGO_CORREO}`)
+    expect(correo.html).toContain('ALERTA RESUELTA')
+    expect(correo.html).toContain('2 min 15 s')
+    expect(correo.html).toContain('Torreta regresada a verde')
+    expect(correo.html).toContain('&lt;T&gt;')
+    expect(correo.text).toContain('Se reparó la unión <T>')
   })
 })

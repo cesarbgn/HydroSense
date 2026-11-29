@@ -6,12 +6,11 @@ import { datetimeAIso, msADatetime } from '../tiempo.js'
 import { estado } from './estado.js'
 import { enviarCorreoPrueba } from './notificaciones.js'
 
-export type TipoActuador = 'torreta' | 'sirena' | 'valvula' | 'correo'
+export type TipoActuador = 'torreta' | 'sirena' | 'correo'
 
 export const COMANDOS: Record<TipoActuador, string[]> = {
   torreta: ['verde', 'amarillo', 'rojo'],
   sirena: ['encender', 'apagar'],
-  valvula: ['abrir', 'cerrar'],
   correo: ['encender', 'apagar', 'enviar'],
 }
 
@@ -117,6 +116,19 @@ export async function responderAlerta(idAlerta: number) {
   )
   for (const { id_actuador, tipo } of actuadores) {
     const comando = tipo === 'torreta' ? 'rojo' : 'encender'
+    await enviarComando({ id_actuador, comando, origen: 'automatico', id_alerta: idAlerta }).catch((error) =>
+      log.error(`No se pudo enviar ${comando} a ${tipo}`, error),
+    )
+  }
+}
+
+/** Restablece sirena (apagar) y torreta (verde) al cerrarse la última alerta abierta. */
+export async function restablecerActuadores(idAlerta: number) {
+  const actuadores = await consultar<{ id_actuador: number; tipo: TipoActuador }>(
+    "SELECT id_actuador, tipo FROM actuador WHERE activo = TRUE AND tipo IN ('torreta', 'sirena')",
+  )
+  for (const { id_actuador, tipo } of actuadores) {
+    const comando = tipo === 'torreta' ? 'verde' : 'apagar'
     await enviarComando({ id_actuador, comando, origen: 'automatico', id_alerta: idAlerta }).catch((error) =>
       log.error(`No se pudo enviar ${comando} a ${tipo}`, error),
     )

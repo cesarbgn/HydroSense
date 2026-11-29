@@ -3,10 +3,12 @@ import { z } from 'zod'
 import { config } from '../config.js'
 import { consultar, ejecutar, enTransaccion } from '../db/pool.js'
 import { emitir } from '../realtime.js'
-import { enviarComando } from '../services/actuadores.js'
+import { enviarComando, restablecerActuadores } from '../services/actuadores.js'
+import { enSegundoPlano } from '../services/alertas.js'
 import { hashPassword, iniciarSesion } from '../services/auth.js'
 import { invalidarCatalogo } from '../services/catalogo.js'
 import { estado } from '../services/estado.js'
+import { notificarCierreAlerta } from '../services/notificaciones.js'
 import { datetimeAIso, isoADatetime } from '../tiempo.js'
 import { requiereRol, requiereSesion, type RequestAutenticado } from './middleware.js'
 
@@ -279,26 +281,80 @@ api.patch('/alertas/:id', async (req, res) => {
   const { estado: nuevo, comentario } = z
     .object({ estado: z.enum(['en_atencion', 'resuelta', 'falsa_alarma']), comentario: z.string().trim().max(500).optional() })
     .parse(req.body)
-  const { id_usuario } = (req as unknown as RequestAutenticado).usuario
+  const usuario = (req as unknown as RequestAutenticado).usuario
 
   const resultado = await enTransaccion(async (conexion) => {
-    const [alerta] = await consultar<{ estado: string }>('SELECT estado FROM alerta WHERE id_alerta = ? FOR UPDATE', [idAlerta], conexion)
-    if (!alerta) return 404
-    if (alerta.estado === 'resuelta' || alerta.estado === 'falsa_alarma') return 409
-    await ejecutar('INSERT INTO atencion_alerta (id_alerta, id_usuario, estado, comentario) VALUES (?, ?, ?, ?)', [idAlerta, id_usuario, nuevo, comentario ?? null], conexion)
-    await ejecutar('UPDATE alerta SET estado = ?, cerrada_en = IF(? = \'en_atencion\', NULL, NOW(3)) WHERE id_alerta = ?', [nuevo, nuevo, idAlerta], conexion)
-    return 200
+    const [alerta] = await consultar<{
+      id_tuberia: number
+      tipo: string
+      estado: string
+      posicion_estimada_m: number | null
+      detectada_en: string
+      pinza: string | null
+    }>(
+      `SELECT a.id_tuberia, a.tipo, a.estado, a.posicion_estimada_m, a.detectada_en, p.nombre AS pinza
+         FROM alerta a
+         LEFT JOIN pinza p ON p.id_pinza = a.id_pinza_a
+        WHERE a.id_alerta = ? FOR UPDATE`,
+      [idAlerta],
+      conexion,
+    )
+    if (!alerta) return { codigo: 404 as const }
+    if (alerta.estado === 'resuelta' || alerta.estado === 'falsa_alarma') return { codigo: 409 as const }
+    await ejecutar('INSERT INTO atencion_alerta (id_alerta, id_usuario, estado, comentario) VALUES (?, ?, ?, ?)', [idAlerta, usuario.id_usuario, nuevo, comentario ?? null], conexion)
+    await ejecutar("UPDATE alerta SET estado = ?, cerrada_en = IF(? = 'en_atencion', NULL, NOW(3)) WHERE id_alerta = ?", [nuevo, nuevo, idAlerta], conexion)
+
+    if (nuevo === 'en_atencion') return { codigo: 200 as const, cerrada: false as const }
+
+    const [abiertas] = await consultar<{ n: number }>("SELECT COUNT(*) AS n FROM alerta WHERE estado IN ('activa', 'en_atencion')", [], conexion)
+    const [cerrada] = await consultar<{ cerrada_en: string }>('SELECT cerrada_en FROM alerta WHERE id_alerta = ?', [idAlerta], conexion)
+    return {
+      codigo: 200 as const,
+      cerrada: true as const,
+      alerta,
+      alertasAbiertas: Number(abiertas?.n ?? 0),
+      cerradaEn: cerrada?.cerrada_en ?? null,
+    }
   })
-  if (resultado === 404) {
+
+  if (resultado.codigo === 404) {
     res.status(404).json({ error: 'Alerta no encontrada' })
     return
   }
-  if (resultado === 409) {
+  if (resultado.codigo === 409) {
     res.status(409).json({ error: 'La alerta ya está cerrada' })
     return
   }
+
+  let actuadoresRestablecidos = false
+  if (resultado.cerrada) {
+    const estadoFinal = nuevo as 'resuelta' | 'falsa_alarma'
+    actuadoresRestablecidos = config.ACTUADORES_AUTO && resultado.alertasAbiertas === 0
+    if (actuadoresRestablecidos) {
+      enSegundoPlano(restablecerActuadores(idAlerta), `restablecer actuadores tras cerrar la alerta ${idAlerta}`)
+    }
+    enSegundoPlano(
+      notificarCierreAlerta({
+        id_alerta: idAlerta,
+        id_tuberia: resultado.alerta.id_tuberia,
+        tipo: resultado.alerta.tipo,
+        estado_final: estadoFinal,
+        cerrada_por: usuario.nombre,
+        rol_cierre: usuario.rol,
+        comentario: comentario ?? null,
+        pinza: resultado.alerta.pinza,
+        posicion_estimada_m: resultado.alerta.posicion_estimada_m === null ? null : Number(resultado.alerta.posicion_estimada_m),
+        detectada_en: datetimeAIso(resultado.alerta.detectada_en) ?? new Date().toISOString(),
+        cerrada_en: datetimeAIso(resultado.cerradaEn) ?? new Date().toISOString(),
+        actuadores_restablecidos: actuadoresRestablecidos,
+        alertas_abiertas: resultado.alertasAbiertas,
+      }),
+      `notificar cierre de la alerta ${idAlerta}`,
+    )
+  }
+
   emitir('alerta', { id_alerta: idAlerta, estado: nuevo })
-  res.json({ id_alerta: idAlerta, estado: nuevo })
+  res.json({ id_alerta: idAlerta, estado: nuevo, ...(resultado.cerrada ? { actuadores_restablecidos: actuadoresRestablecidos } : {}) })
 })
 
 api.get('/alertas/:id/atenciones', async (req, res) => {
@@ -450,7 +506,7 @@ api.get('/actuadores', async (_req, res) => {
 
 api.post('/actuadores/:id/comando', async (req, res) => {
   const idActuador = idParam.parse(req.params.id)
-  const { comando } = z.object({ comando: z.enum(['verde', 'amarillo', 'rojo', 'encender', 'apagar', 'abrir', 'cerrar', 'enviar']) }).parse(req.body)
+  const { comando } = z.object({ comando: z.enum(['verde', 'amarillo', 'rojo', 'encender', 'apagar', 'enviar']) }).parse(req.body)
   const accion = await enviarComando({ id_actuador: idActuador, comando, origen: 'manual', id_usuario: (req as unknown as RequestAutenticado).usuario.id_usuario })
   res.status(202).json(accion)
 })

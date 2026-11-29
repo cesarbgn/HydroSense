@@ -1372,7 +1372,6 @@ function Actuators() {
   const { notify } = useInteractions()
   const [enviando, setEnviando] = useState(false)
   const [enviandoCorreo, setEnviandoCorreo] = useState(false)
-  const valvula = actuadores.find((a) => a.tipo === "valvula")
   const sirena = actuadores.find((a) => a.tipo === "sirena")
   const torreta = actuadores.find((a) => a.tipo === "torreta")
   const correo = actuadores.find((a) => a.tipo === "correo")
@@ -1435,23 +1434,11 @@ function Actuators() {
       <div className="panel__head">
         <div>
           <h2>Actuadores</h2>
-          <p>Estado de la válvula, sirena, torreta y correo</p>
+          <p>Estado de la sirena, torreta y correo</p>
         </div>
         <span className={`badge ${conectados ? "badge--success" : "badge--warning"}`}>{conectados ? "Conectados" : "Sin conexión"}</span>
       </div>
       <div className="actuator-grid">
-        <div className="actuator">
-          <span className="actuator__icon danger">
-            <Icon name="valve" />
-          </span>
-          <div>
-            <small>{valvula?.nombre ?? "Válvula"}</small>
-            <b>{valvula?.comando === "cerrar" ? "Cerrada" : valvula?.comando === "abrir" ? "Abierta" : "Abierta (normal)"}</b>
-          </div>
-          <span className="readonly-state">
-            <i /> Solo consulta
-          </span>
-        </div>
         <div className="actuator">
           <span className="actuator__icon warning">
             <Icon name="siren" />
@@ -1901,7 +1888,7 @@ function Devices() {
         </div>
         <div>
           <span className="summary-icon purple">
-            <Icon name="valve" />
+            <Icon name="siren" />
           </span>
           <b>{actuadores.length}</b>
           <small>Actuadores</small>

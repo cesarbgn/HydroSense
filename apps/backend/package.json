@@ -10,7 +10,8 @@
     "start": "node dist/index.js",
     "test": "vitest run",
     "seed": "node scripts/seed.js",
-    "simulador": "node tools/simulador.js"
+    "simulador": "node tools/simulador.js",
+    "demo": "node tools/simulador.js --demo"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

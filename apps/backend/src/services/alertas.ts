@@ -40,7 +40,7 @@ const ultimaPosicionAlerta = new Map<number, number>()
 
 const pendientes = new Set<Promise<void>>()
 
-function enSegundoPlano(trabajo: Promise<void>, descripcion: string) {
+export function enSegundoPlano(trabajo: Promise<void>, descripcion: string) {
   const tarea = trabajo.catch((error) => log.error(`No se pudo ${descripcion}`, error)).finally(() => pendientes.delete(tarea))
   pendientes.add(tarea)
 }

@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS pinza (
 CREATE TABLE IF NOT EXISTS actuador (
   id_actuador     INT UNSIGNED NOT NULL AUTO_INCREMENT,
   id_dispositivo  INT UNSIGNED NOT NULL,
-  tipo            ENUM('torreta','sirena','valvula','correo') NOT NULL,
+  tipo            ENUM('torreta','sirena','correo') NOT NULL,
   nombre          VARCHAR(60)  NOT NULL,
   activo          BOOLEAN      NOT NULL DEFAULT TRUE,
   PRIMARY KEY (id_actuador),
@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS accion_actuador (
   id_alerta      INT UNSIGNED NULL,
   id_usuario     INT UNSIGNED NULL,
   origen         ENUM('automatico','manual') NOT NULL,
-  comando        ENUM('verde','amarillo','rojo','encender','apagar','abrir','cerrar','enviar') NOT NULL,
+  comando        ENUM('verde','amarillo','rojo','encender','apagar','enviar') NOT NULL,
   fecha_hora     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   confirmada_en  DATETIME(3)  NULL,
   PRIMARY KEY (id_accion),
