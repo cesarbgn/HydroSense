@@ -31,10 +31,12 @@ interface RachaFuga {
   sostenido: Sostenido
   detecciones: number[]
   confianzaMax: number
+  posiciones: number[]
 }
 
 const rachas = new Map<number, RachaFuga>()
 const presionBaja = new Map<number, Sostenido>()
+const ultimaPosicionAlerta = new Map<number, number>()
 
 const pendientes = new Set<Promise<void>>()
 
@@ -52,6 +54,12 @@ export async function esperarPendientes() {
 export function reiniciarSeguimiento() {
   rachas.clear()
   presionBaja.clear()
+  ultimaPosicionAlerta.clear()
+}
+
+function redondearPosicion(valor: number | null | undefined): number | null {
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) return null
+  return Math.round(valor * 100) / 100
 }
 
 async function alertaAbierta(idTuberia: number, tipo: string): Promise<number | null> {
@@ -62,13 +70,23 @@ async function alertaAbierta(idTuberia: number, tipo: string): Promise<number | 
   return fila?.id_alerta ?? null
 }
 
-async function crearAlerta(datos: { pinza: Pinza; tipo: 'fuga' | 'presion_baja'; severidad: Severidad; confianza: number | null; ts: number; detalle: string }) {
+async function crearAlerta(datos: {
+  pinza: Pinza
+  tipo: 'fuga' | 'presion_baja'
+  severidad: Severidad
+  confianza: number | null
+  posicionEstimadaM?: number | null
+  ts: number
+  detalle: string
+}) {
   const detectadaEn = msADatetime(datos.ts)
+  const posicion = redondearPosicion(datos.posicionEstimadaM)
   const { insertId: idAlerta } = await ejecutar(
-    `INSERT INTO alerta (id_tuberia, id_pinza_a, tipo, severidad, estado, confianza, detectada_en)
-     VALUES (?, ?, ?, ?, 'activa', ?, ?)`,
-    [datos.pinza.id_tuberia, datos.pinza.id_pinza, datos.tipo, datos.severidad, datos.confianza, detectadaEn],
+    `INSERT INTO alerta (id_tuberia, id_pinza_a, tipo, severidad, estado, confianza, posicion_estimada_m, detectada_en)
+     VALUES (?, ?, ?, ?, 'activa', ?, ?, ?)`,
+    [datos.pinza.id_tuberia, datos.pinza.id_pinza, datos.tipo, datos.severidad, datos.confianza, posicion, detectadaEn],
   )
+  if (posicion !== null) ultimaPosicionAlerta.set(idAlerta, posicion)
   log.aviso(`Alerta ${idAlerta} creada: ${datos.tipo} (${datos.severidad})`, datos.detalle)
   emitir('alerta', {
     id_alerta: idAlerta,
@@ -78,6 +96,7 @@ async function crearAlerta(datos: { pinza: Pinza; tipo: 'fuga' | 'presion_baja';
     estado: 'activa',
     pinza: datos.pinza.nombre,
     confianza: datos.confianza,
+    posicion_estimada_m: posicion,
     detectada_en: datetimeAIso(detectadaEn),
   })
 
@@ -96,8 +115,20 @@ async function vincular(detecciones: number[], idAlerta: number) {
 }
 
 /** Evalúa una detección ya guardada. `idDeteccion` es null cuando la clase no se guarda (normal). */
-export async function evaluarDeteccion(pinza: Pinza, clase: string, confianza: number, ts: number, idDeteccion: number | null) {
-  const racha = rachas.get(pinza.id_pinza) ?? { sostenido: new Sostenido(FUGA_SOSTENIDA_MS, HUECO_MAXIMO_MS), detecciones: [], confianzaMax: 0 }
+export async function evaluarDeteccion(
+  pinza: Pinza,
+  clase: string,
+  confianza: number,
+  ts: number,
+  idDeteccion: number | null,
+  posicionEstimadaM: number | null = null,
+) {
+  const racha = rachas.get(pinza.id_pinza) ?? {
+    sostenido: new Sostenido(FUGA_SOSTENIDA_MS, HUECO_MAXIMO_MS),
+    detecciones: [],
+    confianzaMax: 0,
+    posiciones: [],
+  }
   rachas.set(pinza.id_pinza, racha)
 
   const cumple = clase === 'fuga' && confianza >= pinza.umbral_confianza
@@ -105,13 +136,24 @@ export async function evaluarDeteccion(pinza: Pinza, clase: string, confianza: n
     racha.sostenido.reiniciar()
     racha.detecciones = []
     racha.confianzaMax = 0
+    racha.posiciones = []
     return
   }
+
+  const posLimpia = redondearPosicion(posicionEstimadaM)
 
   // Una detección nueva de una fuga ya alertada se suma como evidencia, sin crear otra alerta.
   const abierta = await alertaAbierta(pinza.id_tuberia, 'fuga')
   if (abierta !== null) {
     if (idDeteccion !== null) await vincular([idDeteccion], abierta)
+    if (posLimpia !== null) {
+      const previa = ultimaPosicionAlerta.get(abierta)
+      if (previa === undefined || Math.abs(previa - posLimpia) >= 0.05) {
+        ultimaPosicionAlerta.set(abierta, posLimpia)
+        await ejecutar('UPDATE alerta SET posicion_estimada_m = ? WHERE id_alerta = ?', [posLimpia, abierta])
+        emitir('alerta', { id_alerta: abierta, posicion_estimada_m: posLimpia })
+      }
+    }
     return
   }
 
@@ -120,23 +162,32 @@ export async function evaluarDeteccion(pinza: Pinza, clase: string, confianza: n
   if (racha.sostenido.inicioMs === ts) {
     racha.detecciones = []
     racha.confianzaMax = 0
+    racha.posiciones = []
   }
   if (idDeteccion !== null) racha.detecciones.push(idDeteccion)
   racha.confianzaMax = Math.max(racha.confianzaMax, confianza)
+  if (posLimpia !== null) racha.posiciones.push(posLimpia)
   if (!sostenido) return
 
+  const posFinal = racha.posiciones.length
+    ? redondearPosicion(racha.posiciones.reduce((acc, v) => acc + v, 0) / racha.posiciones.length)
+    : null
+
+  const sufijoPos = posFinal === null ? '' : ` (~${posFinal} m)`
   const idAlerta = await crearAlerta({
     pinza,
     tipo: 'fuga',
     severidad: severidadPorConfianza(racha.confianzaMax),
     confianza: racha.confianzaMax,
+    posicionEstimadaM: posFinal,
     ts,
-    detalle: `Posible fuga en pinza ${pinza.nombre} con confianza ${Math.round(racha.confianzaMax * 100)}%.`,
+    detalle: `Posible fuga en pinza ${pinza.nombre}${sufijoPos} con confianza ${Math.round(racha.confianzaMax * 100)}%.`,
   })
   await vincular(racha.detecciones, idAlerta)
   racha.sostenido.reiniciar()
   racha.detecciones = []
   racha.confianzaMax = 0
+  racha.posiciones = []
 }
 
 /** `valorKpa` es null cuando el sensor no da un dato válido: sin dato no se puede afirmar que la presión bajó. */

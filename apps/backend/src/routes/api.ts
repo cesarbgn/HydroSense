@@ -143,12 +143,13 @@ api.get('/exportar/csv', async (req, res) => {
       dataset: z.enum(['vibracion', 'presion']),
       desde: fechaConsulta.optional(),
       hasta: fechaConsulta.optional(),
-      etiqueta: z.enum(['0', '1']).optional(),
+      etiqueta: z.enum(['0', '1', '2']).optional(),
     })
     .parse(req.query)
   const desde = filtro.desde ?? null
   const hasta = filtro.hasta ?? null
-  const sufijoEtiqueta = filtro.etiqueta === '0' ? '-normal' : filtro.etiqueta === '1' ? '-fuga' : ''
+  const sufijoEtiqueta =
+    filtro.etiqueta === '0' ? '-normal' : filtro.etiqueta === '1' ? '-fuga' : filtro.etiqueta === '2' ? '-ruido' : ''
 
   if (filtro.dataset === 'vibracion') {
     const filas = await consultar<{

@@ -1,0 +1,9 @@
+Guarda aquí los pares CSV descargados del Dashboard el lunes
+("Exportar CSV -> Par IA sincronizado") con etiquetas:
+  0 = Normal (sin fuga)
+  1 = Fuga
+  2 = Ruido externo (golpes, bomba, pasos)
+
+Luego entrena desde iot/services/ia con:
+  python entrenar.py ../../mediciones/2026-11-30_lunes_entrenamiento --version v1.0
+  python inferencia.py --simular-csv ../../mediciones/2026-11-30_lunes_entrenamiento

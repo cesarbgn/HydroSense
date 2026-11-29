@@ -37,6 +37,7 @@ export const deteccionEsquema = z.object({
   clase: z.enum(['fuga', 'ruido_externo', 'normal']),
   confianza: z.number().min(0).max(1),
   version_modelo: z.string().min(1).max(20),
+  posicion_estimada_m: z.number().min(0).max(500).nullable().optional(),
 })
 
 export const estadoEsquema = z.enum(['online', 'offline'])

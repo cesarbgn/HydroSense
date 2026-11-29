@@ -1,0 +1,5 @@
+numpy>=1.26
+paho-mqtt>=2.0
+# Opcional solo para el script de diagnóstico USB 0-8 kHz (analizar_espectro_usb.py):
+matplotlib>=3.8
+pyserial>=3.5

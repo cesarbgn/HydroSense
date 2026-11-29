@@ -221,11 +221,11 @@ export const api = {
     const qs = params.toString()
     return pedir<{ vibracion: number; presion: number }>(`/exportar/resumen${qs ? `?${qs}` : ''}`)
   },
-  descargarMedicionesCsv: async (opciones: { dataset: 'vibracion' | 'presion'; desde?: Date; hasta?: Date; etiqueta?: '' | '0' | '1' }) => {
+  descargarMedicionesCsv: async (opciones: { dataset: 'vibracion' | 'presion'; desde?: Date; hasta?: Date; etiqueta?: '' | '0' | '1' | '2' }) => {
     const params = new URLSearchParams({ dataset: opciones.dataset })
     if (opciones.desde) params.set('desde', opciones.desde.toISOString())
     if (opciones.hasta) params.set('hasta', opciones.hasta.toISOString())
-    if (opciones.etiqueta === '0' || opciones.etiqueta === '1') params.set('etiqueta', opciones.etiqueta)
+    if (opciones.etiqueta === '0' || opciones.etiqueta === '1' || opciones.etiqueta === '2') params.set('etiqueta', opciones.etiqueta)
     const token = leerSesion()?.token
     let respuesta: Response
     try {

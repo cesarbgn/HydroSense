@@ -1,2 +1,7 @@
 *.csv
 *.keras
+*.png
+*.npz
+!modelos/.gitkeep
+__pycache__/
+.venv/

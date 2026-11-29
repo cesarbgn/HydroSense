@@ -102,7 +102,7 @@ async function procesarDeteccion(datos: unknown) {
 
   // 'normal' no se guarda (deteccion_ia no lo admite); sí corta una racha de fuga.
   if (mensaje.clase === 'normal') {
-    await evaluarDeteccion(pinza, mensaje.clase, mensaje.confianza, mensaje.ts, null)
+    await evaluarDeteccion(pinza, mensaje.clase, mensaje.confianza, mensaje.ts, null, mensaje.posicion_estimada_m ?? null)
     return
   }
 
@@ -115,7 +115,7 @@ async function procesarDeteccion(datos: unknown) {
     'INSERT INTO deteccion_ia (id_pinza, clase, confianza, version_modelo, ruta_audio, fecha_hora) VALUES (?, ?, ?, ?, NULL, ?)',
     [pinza.id_pinza, mensaje.clase, mensaje.confianza, mensaje.version_modelo, fecha],
   )
-  await evaluarDeteccion(pinza, mensaje.clase, mensaje.confianza, mensaje.ts, insertId)
+  await evaluarDeteccion(pinza, mensaje.clase, mensaje.confianza, mensaje.ts, insertId, mensaje.posicion_estimada_m ?? null)
 }
 
 async function procesarEstado(clave: string, carga: string, retenido: boolean) {

@@ -132,17 +132,19 @@
 .badge { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .badge--warning { color: #a56817; background: var(--amber-100); }
 .badge--success { color: #16724f; background: var(--green-100); }
-.pipe-visual { height: 158px; position: relative; margin: 12px 4px 4px; }
-.pipe-line { position: absolute; top: 61px; left: 10%; right: 10%; height: 9px; border-radius: 9px; background: linear-gradient(180deg,#c8d3de,#e7edf2 40%,#adbcc9); box-shadow: 0 6px 12px rgba(41,69,94,.1); }
-.pipe-node { position: absolute; top: 43px; display: flex; flex-direction: column; align-items: center; gap: 7px; transform: translateX(-50%); }
+.pipe-visual { height: 174px; position: relative; margin: 12px 4px 4px; }
+.pipe-line { position: absolute; top: 93px; left: 10%; right: 10%; height: 9px; border-radius: 9px; background: linear-gradient(180deg,#c8d3de,#e7edf2 40%,#adbcc9); box-shadow: 0 6px 12px rgba(41,69,94,.1); }
+.pipe-node { position: absolute; top: 75px; display: flex; flex-direction: column; align-items: center; gap: 7px; transform: translateX(-50%); transition: left .4s ease; z-index: 2; }
 .pipe-node span { width: 42px; height: 42px; display: grid; place-items: center; border: 4px solid #fff; border-radius: 50%; color: #53667a; background: #e7edf2; box-shadow: 0 3px 11px rgba(22,49,80,.15); font-size: 12px; font-weight: 700; }
 .pipe-node small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .pipe-node.start { left: 10%; }.pipe-node.sensor-a { left: 32%; }.pipe-node.sensor-b { left: 68%; }.pipe-node.end { left: 90%; }
 .pipe-node.sensor span { color: #067b86; background: var(--cyan-100); }
-.leak-zone { position: absolute; top: 14px; left: 50%; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); color: var(--red-500); font-size: 11px; }
-.leak-zone b { margin-top: 4px; white-space: nowrap; }
-.leak-zone small { color: var(--muted); }
-.leak-pulse { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 0 0 8px rgba(233,77,92,.1),0 0 0 16px rgba(233,77,92,.05); }
+.leak-zone { position: absolute; top: 18px; left: 50%; display: flex; flex-direction: column; align-items: center; gap: 16px; transform: translateX(-50%); color: var(--red-500); font-size: 11px; transition: left .45s ease; z-index: 4; pointer-events: none; }
+.leak-tag { display: flex; flex-direction: column; align-items: center; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.94); border: 1px solid rgba(233,77,92,.28); box-shadow: 0 4px 12px rgba(233,77,92,.12); }
+.leak-tag b { white-space: nowrap; font-size: 11.5px; line-height: 1.2; }
+.leak-tag small { color: var(--muted); white-space: nowrap; font-size: 10.5px; }
+.leak-pulse { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 0 0 8px rgba(233,77,92,.14),0 0 0 16px rgba(233,77,92,.06); animation: hs-leak-pulse 1.8s ease-in-out infinite; }
+@keyframes hs-leak-pulse { 0%, 100% { box-shadow: 0 0 0 6px rgba(233,77,92,.16),0 0 0 14px rgba(233,77,92,.06); } 50% { box-shadow: 0 0 0 10px rgba(233,77,92,.22),0 0 0 22px rgba(233,77,92,.03); } }
 .pipeline-note { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 11px 12px; border-radius: 9px; color: #53667a; background: var(--canvas); }
 .pipeline-note > span { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; }
 .pipeline-note b { font-size: 13px; }.pipeline-note small { color: var(--muted); font-size: 12px; }

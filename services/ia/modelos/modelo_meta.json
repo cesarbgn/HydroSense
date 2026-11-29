@@ -1,0 +1,181 @@
+{
+  "version_modelo": "v0.1-hoy",
+  "entrenado_en": "2026-11-29T04:06:15.401991+00:00",
+  "clases": [
+    "normal",
+    "fuga",
+    "ruido_externo"
+  ],
+  "clases_presentes": [
+    "normal",
+    "fuga"
+  ],
+  "ventana_seg": 6,
+  "augment_swap": true,
+  "features": [
+    "max_d_rms_mean",
+    "min_d_rms_mean",
+    "abs_diff_d_rms_mean",
+    "signed_diff_d_rms_mean",
+    "max_rel_rms_mean",
+    "min_rel_rms_mean",
+    "max_d_out_mean",
+    "min_d_out_mean",
+    "abs_diff_d_out_mean",
+    "min_d_infrac_mean",
+    "max_d_infrac_mean",
+    "a_b1_frac_mean",
+    "b_b1_frac_mean",
+    "mean_b23_frac_mean",
+    "d_presion_base_mean",
+    "d_presion_10s_mean",
+    "a_rms_ratio_base_mean",
+    "b_rms_ratio_base_mean",
+    "max_d_rms_std",
+    "min_d_rms_std",
+    "abs_diff_d_rms_std",
+    "signed_diff_d_rms_std",
+    "max_rel_rms_std",
+    "min_rel_rms_std",
+    "max_d_out_std",
+    "min_d_out_std",
+    "abs_diff_d_out_std",
+    "min_d_infrac_std",
+    "max_d_infrac_std",
+    "a_b1_frac_std",
+    "b_b1_frac_std",
+    "mean_b23_frac_std",
+    "d_presion_base_std",
+    "d_presion_10s_std",
+    "a_rms_ratio_base_std",
+    "b_rms_ratio_base_std",
+    "max_d_rms_last",
+    "min_d_rms_last",
+    "abs_diff_d_rms_last",
+    "signed_diff_d_rms_last",
+    "max_rel_rms_last",
+    "min_rel_rms_last",
+    "max_d_out_last",
+    "min_d_out_last",
+    "abs_diff_d_out_last",
+    "min_d_infrac_last",
+    "max_d_infrac_last",
+    "a_b1_frac_last",
+    "b_b1_frac_last",
+    "mean_b23_frac_last",
+    "d_presion_base_last",
+    "d_presion_10s_last",
+    "a_rms_ratio_base_last",
+    "b_rms_ratio_base_last",
+    "max_d_rms_slope",
+    "min_d_rms_slope",
+    "abs_diff_d_rms_slope",
+    "signed_diff_d_rms_slope",
+    "max_rel_rms_slope",
+    "min_rel_rms_slope",
+    "max_d_out_slope",
+    "min_d_out_slope",
+    "abs_diff_d_out_slope",
+    "min_d_infrac_slope",
+    "max_d_infrac_slope",
+    "a_b1_frac_slope",
+    "b_b1_frac_slope",
+    "mean_b23_frac_slope",
+    "d_presion_base_slope",
+    "d_presion_10s_slope",
+    "a_rms_ratio_base_slope",
+    "b_rms_ratio_base_slope"
+  ],
+  "linea_base": {
+    "a_rms": 26.659,
+    "b_rms": 24.201,
+    "a_out": 24.24062,
+    "b_out": 22.84664,
+    "a_infrac": 0.1718,
+    "b_infrac": 0.10822,
+    "presion_kpa": 227.557
+  },
+  "geometria": {
+    "pos_a_m": 1.0,
+    "pos_b_m": 2.0,
+    "longitud_m": 4.0,
+    "alpha_atenuacion": 1.2,
+    "offset_m": 0.0
+  },
+  "entrenamiento": {
+    "mejor_val_loss": 0.00098
+  },
+  "metricas_train": {
+    "n_muestras": 404,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "por_clase": {
+      "normal": {
+        "soporte": 202,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "fuga": {
+        "soporte": 202,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "matriz_confusion": [
+      [
+        202,
+        0,
+        0
+      ],
+      [
+        0,
+        202,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "metricas_val": {
+    "n_muestras": 62,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "por_clase": {
+      "normal": {
+        "soporte": 31,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "fuga": {
+        "soporte": 31,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "matriz_confusion": [
+      [
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        31,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "tflite_exportado": false
+}

@@ -161,7 +161,7 @@ const paths: Record<IconName, React.ReactNode> = {
 
 type DialogKind = "notifications" | "analysis" | "site" | "device" | "deviceActions" | "export" | "alert" | "invite" | "userActions"
 
-type ExportDataset = "vibracion" | "presion" | "alertas"
+type ExportDataset = "par" | "vibracion" | "presion" | "alertas"
 
 type DialogState = { kind: DialogKind; alerta?: Alerta; usuario?: Usuario; dispositivo?: string; datasetExport?: ExportDataset }
 
@@ -215,15 +215,17 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
   const alerta = alertas.find((a) => a.id_alerta === estado.alerta?.id_alerta) ?? estado.alerta
   const [comentario, setComentario] = useState("")
   const [atenciones, setAtenciones] = useState<Atencion[]>([])
-  const [tipoExport, setTipoExport] = useState<ExportDataset>(estado.datasetExport ?? "vibracion")
-  const [rangoExport, setRangoExport] = useState(estado.datasetExport === "alertas" ? "7" : "todo")
-  const [etiquetaExport, setEtiquetaExport] = useState<"" | "0" | "1">("")
+  const [tipoExport, setTipoExport] = useState<ExportDataset>(estado.datasetExport ?? "par")
+  const [rangoExport, setRangoExport] = useState(estado.datasetExport === "alertas" ? "7" : "5m")
+  const [etiquetaExport, setEtiquetaExport] = useState<"" | "0" | "1" | "2">("")
   const [resumenExport, setResumenExport] = useState<{ vibracion: number; presion: number } | null>(null)
   const [cargandoResumen, setCargandoResumen] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [editando, setEditando] = useState(false)
 
   const rangoMs = (rango: string): number | null => {
+    if (rango === "2m") return 2 * 60_000
+    if (rango === "5m") return 5 * 60_000
     if (rango === "15m") return 15 * 60_000
     if (rango === "1h") return 60 * 60_000
     if (rango === "24h") return 24 * 60 * 60_000
@@ -298,6 +300,28 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
     const ventana = rangoMs(rangoExport)
     const hasta = ventana ? new Date() : undefined
     const desde = ventana && hasta ? new Date(hasta.getTime() - ventana) : undefined
+    const dispararDescarga = (blob: Blob, nombre: string) => {
+      const enlace = document.createElement("a")
+      enlace.href = URL.createObjectURL(blob)
+      enlace.download = nombre
+      enlace.click()
+      window.setTimeout(() => URL.revokeObjectURL(enlace.href), 1500)
+    }
+
+    if (tipoExport === "par") {
+      await ejecutar(async () => {
+        const sello = (hasta ?? new Date()).toISOString().replace(/[:.]/g, "-").slice(0, 19)
+        const [vib, pres] = await Promise.all([
+          api.descargarMedicionesCsv({ dataset: "vibracion", desde, hasta, etiqueta: etiquetaExport }),
+          api.descargarMedicionesCsv({ dataset: "presion", desde, hasta, etiqueta: etiquetaExport }),
+        ])
+        dispararDescarga(vib.blob, vib.nombre.replace(/\.csv$/, `-${sello}.csv`))
+        await new Promise((r) => window.setTimeout(r, 250))
+        dispararDescarga(pres.blob, pres.nombre.replace(/\.csv$/, `-${sello}.csv`))
+      }, "Par sincronizado (vibración + presión) descargado")
+      return
+    }
+
     await ejecutar(async () => {
       const { blob, nombre } = await api.descargarMedicionesCsv({
         dataset: tipoExport,
@@ -305,11 +329,7 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
         hasta,
         etiqueta: etiquetaExport,
       })
-      const enlace = document.createElement("a")
-      enlace.href = URL.createObjectURL(blob)
-      enlace.download = nombre
-      enlace.click()
-      URL.revokeObjectURL(enlace.href)
+      dispararDescarga(blob, nombre)
     }, `Archivo ${tipoExport === "vibracion" ? "de vibración" : "de presión"} descargado`)
   }
 
@@ -505,20 +525,23 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
                 value={tipoExport}
                 onChange={(event) => setTipoExport(event.target.value as ExportDataset)}
               >
-                <option value="vibracion">Vibración piezoeléctrica (Pinzas A y B · RMS y bandas)</option>
-                <option value="presion">Presión del transductor (kPa)</option>
+                <option value="par">Par IA sincronizado (Vibración + Presión · mismo rango)</option>
+                <option value="vibracion">Solo vibración piezoeléctrica (Pinzas A y B · RMS y bandas)</option>
+                <option value="presion">Solo presión del transductor (kPa)</option>
                 <option value="alertas">Alertas del sistema</option>
               </select>
             </label>
             <label>
               Rango de fechas
               <select value={rangoExport} onChange={(event) => setRangoExport(event.target.value)}>
-                <option value="todo">Todo el historial</option>
+                <option value="2m">Últimos 2 minutos</option>
+                <option value="5m">Últimos 5 minutos</option>
                 <option value="15m">Últimos 15 minutos</option>
                 <option value="1h">Última hora</option>
                 <option value="24h">Últimas 24 horas</option>
                 <option value="7">Últimos 7 días</option>
                 <option value="30">Últimos 30 días</option>
+                <option value="todo">Todo el historial</option>
               </select>
             </label>
             {tipoExport !== "alertas" && (
@@ -526,11 +549,12 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
                 Etiqueta para entrenamiento IA (opcional)
                 <select
                   value={etiquetaExport}
-                  onChange={(event) => setEtiquetaExport(event.target.value as "" | "0" | "1")}
+                  onChange={(event) => setEtiquetaExport(event.target.value as "" | "0" | "1" | "2")}
                 >
                   <option value="">Sin etiqueta</option>
                   <option value="0">0 — Normal (sin fuga)</option>
                   <option value="1">1 — Fuga</option>
+                  <option value="2">2 — Ruido externo (golpes, bomba, pasos)</option>
                 </select>
               </label>
             )}
@@ -541,6 +565,15 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
                   <>
                     <b>{alertasExport.length} alertas encontradas</b>
                     <small>Incluye correos enviados y número de acciones</small>
+                  </>
+                ) : tipoExport === "par" ? (
+                  <>
+                    <b>
+                      {cargandoResumen
+                        ? "Contando registros..."
+                        : `${(resumenExport?.vibracion ?? 0).toLocaleString("es-MX")} vibración · ${(resumenExport?.presion ?? 0).toLocaleString("es-MX")} presión`}
+                    </b>
+                    <small>Descarga 2 archivos CSV con exactamente el mismo instante inicial y final</small>
                   </>
                 ) : (
                   <>
@@ -566,10 +599,12 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
                 (tipoExport === "alertas"
                   ? alertasExport.length === 0
                   : cargandoResumen ||
-                    (tipoExport === "vibracion" ? (resumenExport?.vibracion ?? 0) : (resumenExport?.presion ?? 0)) === 0)
+                    (tipoExport === "par"
+                      ? (resumenExport?.vibracion ?? 0) + (resumenExport?.presion ?? 0) === 0
+                      : (tipoExport === "vibracion" ? (resumenExport?.vibracion ?? 0) : (resumenExport?.presion ?? 0)) === 0))
               }
             >
-              {ocupado ? "Generando CSV..." : "Descargar CSV"}
+              {ocupado ? "Generando CSV..." : tipoExport === "par" ? "Descargar par CSV" : "Descargar CSV"}
             </button>
           </form>
         )}
@@ -982,7 +1017,7 @@ function Header({
         <button
           className="secondary-btn header-export-btn"
           type="button"
-          onClick={() => openDialog("export", { datasetExport: "vibracion" })}
+          onClick={() => openDialog("export", { datasetExport: "par" })}
           title="Exportar mediciones de la base de datos (CSV)"
           aria-label="Exportar CSV"
         >
@@ -1167,6 +1202,28 @@ function LiveChart() {
   )
 }
 
+function porcentajeEnTramo(posM: number, longitudM: number, minPct = 14, maxPct = 86): number {
+  if (!Number.isFinite(posM) || !Number.isFinite(longitudM) || longitudM <= 0) return 50
+  const fraccion = Math.max(0, Math.min(1, posM / longitudM))
+  const pct = 10 + fraccion * 80
+  return Math.max(minPct, Math.min(maxPct, pct))
+}
+
+function zonaEstimadaFuga(posM: number | null, posA: number | null, posB: number | null, pinza?: string | null): string {
+  if (posM === null) return pinza ? `Zona Pinza ${pinza}` : "Calculando ubicación"
+  if (posA !== null && posB !== null && Math.abs(posB - posA) > 0.05) {
+    const lo = Math.min(posA, posB)
+    const hi = Math.max(posA, posB)
+    const t = (posM - lo) / (hi - lo)
+    const nombreLo = posA <= posB ? "A" : "B"
+    const nombreHi = posA <= posB ? "B" : "A"
+    if (t <= 0.3) return `Cerca de Pinza ${nombreLo}`
+    if (t >= 0.7) return `Cerca de Pinza ${nombreHi}`
+    return "Tramo central (entre A y B)"
+  }
+  return pinza ? `Cerca de Pinza ${pinza}` : "Zona estimada"
+}
+
 function Pipeline() {
   const { openDialog } = useInteractions()
   const { alertas, umbrales, ahora } = useDatos()
@@ -1175,6 +1232,21 @@ function Pipeline() {
   const pinzaB = umbrales?.pinzas.find((p) => p.nombre === "B")
   const fuga = alertas.find((a) => a.tipo === "fuga" && estaAbierta(a))
   const atencion = alertas.some(estaAbierta)
+  const longitudM = tuberia?.longitud_m ?? 4
+  const posA = pinzaA?.posicion_m ?? null
+  const posB = pinzaB?.posicion_m ?? null
+  const leftA = posA !== null ? porcentajeEnTramo(posA, longitudM, 20, 80) : 32
+  const leftB = posB !== null ? porcentajeEnTramo(posB, longitudM, 20, 80) : 68
+  const leftFuga =
+    fuga && fuga.posicion_estimada_m !== null
+      ? porcentajeEnTramo(fuga.posicion_estimada_m, longitudM, 15, 85)
+      : fuga?.pinza === "A"
+        ? leftA
+        : fuga?.pinza === "B"
+          ? leftB
+          : (leftA + leftB) / 2
+  const zonaTexto = fuga ? zonaEstimadaFuga(fuga.posicion_estimada_m, posA, posB, fuga.pinza) : ""
+
   return (
     <section className="panel pipeline-panel">
       <div className="panel__head">
@@ -1192,22 +1264,24 @@ function Pipeline() {
           <span>
             <Icon name="flow" size={17} />
           </span>
-          <small>Entrada</small>
+          <small>Entrada · 0 m</small>
         </div>
-        <div className="pipe-node sensor sensor-a">
+        <div className="pipe-node sensor sensor-a" style={{ left: `${leftA}%` }}>
           <span>A</span>
           <small>{pinzaA ? `${pinzaA.posicion_m} m` : "—"}</small>
         </div>
         {fuga && (
-          <div className="leak-zone">
+          <div className="leak-zone" style={{ left: `${leftFuga}%` }}>
+            <div className="leak-tag">
+              <b>{fuga.posicion_estimada_m === null ? "Posible fuga" : `Fuga ~${fuga.posicion_estimada_m.toFixed(2)} m`}</b>
+              <small>{zonaTexto}</small>
+            </div>
             <div className="leak-pulse">
               <Icon name="alerts" size={18} />
             </div>
-            <b>Posible fuga</b>
-            <small>{fuga.posicion_estimada_m === null ? "Calculando ubicación" : `A ${fuga.posicion_estimada_m} m`}</small>
           </div>
         )}
-        <div className="pipe-node sensor sensor-b">
+        <div className="pipe-node sensor sensor-b" style={{ left: `${leftB}%` }}>
           <span>B</span>
           <small>{pinzaB ? `${pinzaB.posicion_m} m` : "—"}</small>
         </div>
@@ -1215,14 +1289,22 @@ function Pipeline() {
           <span>
             <Icon name="valve" size={17} />
           </span>
-          <small>Válvula</small>
+          <small>{tuberia ? `Salida · ${tuberia.longitud_m} m` : "Salida"}</small>
         </div>
       </div>
       <div className="pipeline-note">
         <Icon name="activity" size={18} />
         <span>
-          <b>{fuga ? `Certeza de detección: ${porcentaje(fuga.confianza)}` : "Sin fugas detectadas"}</b>
-          <small>{fuga ? `Detectada ${haceCuanto(fuga.detectada_en, ahora).toLowerCase()}` : "Todo el tramo funciona con normalidad"}</small>
+          <b>
+            {fuga
+              ? `Certeza de detección: ${porcentaje(fuga.confianza)}${fuga.posicion_estimada_m !== null ? ` · ~${fuga.posicion_estimada_m.toFixed(2)} m` : ""}`
+              : "Sin fugas detectadas"}
+          </b>
+          <small>
+            {fuga
+              ? `${zonaTexto} · Detectada ${haceCuanto(fuga.detectada_en, ahora).toLowerCase()}`
+              : "Todo el tramo funciona con normalidad"}
+          </small>
         </span>
         {fuga && <button onClick={() => openDialog("analysis", { alerta: fuga })}>Ver análisis</button>}
       </div>
