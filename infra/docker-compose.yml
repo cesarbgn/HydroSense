@@ -42,14 +42,14 @@ services:
       timeout: 5s
       retries: 10
 
-  # SMTP de prueba, solo con: docker compose --profile correo up -d
+  # SMTP + bandeja web local (http://localhost:8025)
   mailpit:
     image: axllent/mailpit:v1.27
     profiles: ["correo"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
+      - "8025:8025"
 
 volumes:
   mariadb_data:

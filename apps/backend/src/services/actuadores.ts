@@ -4,13 +4,15 @@ import { publicar } from '../mqtt/cliente.js'
 import { emitir } from '../realtime.js'
 import { datetimeAIso, msADatetime } from '../tiempo.js'
 import { estado } from './estado.js'
+import { enviarCorreoPrueba } from './notificaciones.js'
 
-export type TipoActuador = 'torreta' | 'sirena' | 'valvula'
+export type TipoActuador = 'torreta' | 'sirena' | 'valvula' | 'correo'
 
 export const COMANDOS: Record<TipoActuador, string[]> = {
   torreta: ['verde', 'amarillo', 'rojo'],
   sirena: ['encender', 'apagar'],
   valvula: ['abrir', 'cerrar'],
+  correo: ['encender', 'apagar', 'enviar'],
 }
 
 export class ErrorComando extends Error {
@@ -30,7 +32,7 @@ interface OrdenActuador {
   id_usuario?: number | null
 }
 
-/** Registra la orden y la publica. confirmada_en se llena después, cuando llega el ack. */
+/** Registra la orden y la ejecuta (por backend para `correo`, o por MQTT para hardware). */
 export async function enviarComando(orden: OrdenActuador) {
   const [actuador] = await consultar<{ tipo: TipoActuador; activo: number }>('SELECT tipo, activo FROM actuador WHERE id_actuador = ?', [orden.id_actuador])
   if (!actuador) throw new ErrorComando(404, 'Actuador no encontrado')
@@ -38,6 +40,47 @@ export async function enviarComando(orden: OrdenActuador) {
   if (!COMANDOS[actuador.tipo].includes(orden.comando)) {
     throw new ErrorComando(400, `El comando ${orden.comando} no aplica a ${actuador.tipo}`)
   }
+
+  // Actuador virtual de correo: se ejecuta directamente en el backend, sin depender de MQTT/ESP32.
+  if (actuador.tipo === 'correo') {
+    let enviados: number | undefined
+    let total: number | undefined
+    if (orden.comando === 'enviar') {
+      const [usuario] = orden.id_usuario
+        ? await consultar<{ nombre: string }>('SELECT nombre FROM usuario WHERE id_usuario = ?', [orden.id_usuario])
+        : []
+      const resultado = await enviarCorreoPrueba(usuario?.nombre)
+      if (resultado.error && resultado.enviados === 0) {
+        throw new ErrorComando(503, resultado.error)
+      }
+      enviados = resultado.enviados
+      total = resultado.total
+    }
+
+    const fecha = msADatetime(Date.now())
+    const { insertId: id_accion } = await ejecutar(
+      'INSERT INTO accion_actuador (id_actuador, id_alerta, id_usuario, origen, comando, confirmada_en) VALUES (?, ?, ?, ?, ?, ?)',
+      [orden.id_actuador, orden.id_alerta ?? null, orden.id_usuario ?? null, orden.origen, orden.comando, fecha],
+    )
+    const confirmadaIso = datetimeAIso(fecha)
+    emitir('actuador', {
+      id_accion,
+      id_actuador: orden.id_actuador,
+      tipo: actuador.tipo,
+      comando: orden.comando,
+      origen: orden.origen,
+      ok: true,
+      confirmada_en: confirmadaIso,
+    })
+    return {
+      id_accion,
+      tipo: actuador.tipo,
+      comando: orden.comando,
+      confirmada_en: confirmadaIso,
+      ...(enviados !== undefined ? { enviados, total } : {}),
+    }
+  }
+
   if (!estado.mqttConectado) throw new ErrorComando(503, 'MQTT no está conectado')
 
   const { insertId: id_accion } = await ejecutar(

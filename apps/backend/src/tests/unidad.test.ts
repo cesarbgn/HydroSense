@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { procesoEsquema, vibracionEsquema } from '../mqtt/esquemas.js'
 import { severidadPorConfianza, severidadPorPresion } from '../services/alertas.js'
 import { normalizarMedicion, normalizarTemperatura } from '../services/ingesta.js'
+import { CID_LOGO_CORREO, construirCorreoAlerta } from '../services/plantillaCorreo.js'
 import { RespaldoRms, type Bandas } from '../services/respaldoRms.js'
 import { Sostenido } from '../services/sostenido.js'
 import { datetimeAIso, isoADatetime, msADatetime } from '../tiempo.js'
@@ -121,5 +122,59 @@ describe('respaldo RMS', () => {
     let ts = conBase(r)
     for (let i = 0; i < 5; i++, ts += 1000) expect(r.observar('B', ts, alto)).toBeNull()
     expect(r.observar('B', ts, base)).toBeNull()
+  })
+})
+
+describe('plantilla de correo de alerta', () => {
+  it('incluye logo CID, barra de localización, severidad y escapa HTML peligroso', () => {
+    const correo = construirCorreoAlerta({
+      codigo: 'ALT-07',
+      tipo: 'fuga',
+      severidad: 'alta',
+      detalle: 'Posible fuga en <script>alert(1)</script> pinza A (~1.85 m).',
+      tuberia: 'Lazo de 4 m',
+      materialTuberia: 'pvc',
+      diametroMm: 25.4,
+      longitudM: 4,
+      pinza: 'A',
+      posicionEstimadaM: 1.85,
+      confianza: 0.96,
+      detectadaEn: '2026-11-29T18:30:00.000Z',
+      actuadoresAuto: true,
+      destinatarioNombre: 'Carla <Admin>',
+      destinatarioCorreo: 'gerencia@hydrosense.local',
+      destinatarioRol: 'gerencia',
+      dashboardUrl: 'http://localhost:8443/dashboard',
+    })
+    expect(correo.subject).toContain('ALT-07')
+    expect(correo.subject).toContain('ALTA')
+    expect(correo.html).toContain(`cid:${CID_LOGO_CORREO}`)
+    expect(correo.html).toContain('Localización estimada en el tramo')
+    expect(correo.html).toContain('1.85 m')
+    expect(correo.html).toContain('96%')
+    expect(correo.html).not.toContain('<script>')
+    expect(correo.html).toContain('&lt;script&gt;')
+    expect(correo.text).toContain('ALT-07')
+  })
+
+  it('genera correo de prueba con estado operativo sin barra de fuga', () => {
+    const correo = construirCorreoAlerta({
+      esPrueba: true,
+      codigo: 'TEST-MAIL',
+      tipo: 'prueba',
+      severidad: 'info',
+      detalle: 'Prueba manual desde Actuadores.',
+      tuberia: 'Lazo de 4 m',
+      longitudM: 4,
+      detectadaEn: '2026-11-29T18:30:00.000Z',
+      actuadoresAuto: true,
+      destinatarioNombre: 'José Ramírez',
+      destinatarioCorreo: 'mantenimiento@hydrosense.local',
+      destinatarioRol: 'mantenimiento',
+      dashboardUrl: 'http://localhost:8443/dashboard',
+    })
+    expect(correo.subject).toContain('Prueba')
+    expect(correo.html).toContain('PRUEBA EXITOSA')
+    expect(correo.html).not.toContain('Localización estimada en el tramo')
   })
 })

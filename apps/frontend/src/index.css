@@ -161,11 +161,15 @@
 .actuator-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
 .actuator { min-height: 62px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
 .actuator__icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; }
-.actuator__icon.danger { color: var(--red-500); background: var(--red-100); }.actuator__icon.warning { color: var(--amber-500); background: var(--amber-100); }
+.actuator__icon.danger { color: var(--red-500); background: var(--red-100); }.actuator__icon.warning { color: var(--amber-500); background: var(--amber-100); }.actuator__icon.info { color: var(--blue-500); background: var(--cyan-100); }
 .actuator div { min-width: 0; display: flex; flex-direction: column; }.actuator small { color: var(--muted); font-size: 11px; }.actuator b { margin-top: 2px; font-size: 13px; }
+.actuator__actions { display: inline-flex; align-items: center; gap: 8px; }
+.actuator__test-btn { padding: 4px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--navy-900); background: #fff; font-size: 11px; font-weight: 600; transition: .18s; white-space: nowrap; }
+.actuator__test-btn:hover:not(:disabled) { border-color: var(--cyan-500); background: var(--cyan-100); }
+.actuator__test-btn:disabled { opacity: .55; cursor: not-allowed; }
 .switch { width: 36px; height: 21px; padding: 2px; border: 0; border-radius: 20px; background: #ccd5df; transition: .2s; }
 .switch i { display: block; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: .2s; }
-.switch.on { background: var(--red-500); }.switch.on.warning { background: var(--amber-500); }.switch.on i { transform: translateX(15px); }
+.switch.on { background: var(--red-500); }.switch.on.warning { background: var(--amber-500); }.switch.on.info { background: var(--cyan-500); }.switch.on i { transform: translateX(15px); }
 .color-dot { width: 14px; height: 14px; margin-right: 4px; border: 3px solid #ffd9dd; border-radius: 50%; background: var(--red-500); }
 .readonly-state { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 12px; color: var(--muted); background: #edf1f5; font-size: 11px; white-space: nowrap; }
 .readonly-state i { width: 5px; height: 5px; border-radius: 50%; background: #8a98a9; }

@@ -84,7 +84,12 @@ try {
     })
   }
 
-  for (const [tipo, nombre] of [['torreta', 'Torreta'], ['sirena', 'Sirena'], ['valvula', 'Válvula principal']]) {
+  for (const [tipo, nombre] of [
+    ['torreta', 'Torreta'],
+    ['sirena', 'Sirena'],
+    ['valvula', 'Válvula principal'],
+    ['correo', 'Alertas por correo'],
+  ]) {
     await asegurar('actuador', 'id_actuador', 'SELECT id_actuador AS id FROM actuador WHERE id_dispositivo = ? AND tipo = ?', [idActuacion, tipo], {
       id_dispositivo: idActuacion,
       tipo,

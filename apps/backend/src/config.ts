@@ -21,6 +21,7 @@ const esquema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
   ALERT_EMAIL_FROM: z.string().default('alertas@hydrosense.local'),
+  DASHBOARD_URL: z.string().default(''),
   ACTUADORES_AUTO: z
     .string()
     .default('false')

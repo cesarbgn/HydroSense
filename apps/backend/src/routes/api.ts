@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { config } from '../config.js'
 import { consultar, ejecutar, enTransaccion } from '../db/pool.js'
 import { emitir } from '../realtime.js'
 import { enviarComando } from '../services/actuadores.js'
@@ -406,19 +407,50 @@ api.put('/usuarios/:id', requiereRol('gerencia'), async (req, res) => {
 
 // ---------- Actuadores ----------
 api.get('/actuadores', async (_req, res) => {
-  const filas = await consultar<{ fecha_hora: string | null; confirmada_en: string | null }>(
-    `SELECT a.id_actuador, a.tipo, a.nombre, a.activo, ac.id_accion, ac.comando, ac.origen, ac.fecha_hora, ac.confirmada_en
+  const filas = await consultar<{
+    id_actuador: number
+    tipo: string
+    nombre: string
+    activo: number
+    id_accion: number | null
+    comando: string | null
+    origen: string | null
+    fecha_hora: string | null
+    confirmada_en: string | null
+    estado_interruptor: string | null
+    ultimo_envio: string | null
+  }>(
+    `SELECT a.id_actuador, a.tipo, a.nombre, a.activo, ac.id_accion, ac.comando, ac.origen, ac.fecha_hora, ac.confirmada_en,
+            (SELECT x.comando FROM accion_actuador x
+              WHERE x.id_actuador = a.id_actuador AND x.comando IN ('encender', 'apagar')
+              ORDER BY x.id_accion DESC LIMIT 1) AS estado_interruptor,
+            (SELECT x.confirmada_en FROM accion_actuador x
+              WHERE x.id_actuador = a.id_actuador AND x.comando = 'enviar' AND x.confirmada_en IS NOT NULL
+              ORDER BY x.id_accion DESC LIMIT 1) AS ultimo_envio
        FROM actuador a
        LEFT JOIN accion_actuador ac ON ac.id_accion = (
          SELECT x.id_accion FROM accion_actuador x WHERE x.id_actuador = a.id_actuador ORDER BY x.id_accion DESC LIMIT 1)
       ORDER BY a.id_actuador`,
   )
-  res.json(filas.map((f) => ({ ...f, fecha_hora: datetimeAIso(f.fecha_hora), confirmada_en: datetimeAIso(f.confirmada_en) })))
+  res.json(
+    filas.map(({ estado_interruptor, ultimo_envio, ...f }) => ({
+      ...f,
+      fecha_hora: datetimeAIso(f.fecha_hora),
+      confirmada_en: datetimeAIso(f.confirmada_en),
+      ...(f.tipo === 'correo'
+        ? {
+            habilitado: Boolean(f.activo) && estado_interruptor !== 'apagar',
+            ultimo_envio: datetimeAIso(ultimo_envio),
+            smtp_configurado: Boolean(config.SMTP_HOST),
+          }
+        : {}),
+    })),
+  )
 })
 
 api.post('/actuadores/:id/comando', async (req, res) => {
   const idActuador = idParam.parse(req.params.id)
-  const { comando } = z.object({ comando: z.enum(['verde', 'amarillo', 'rojo', 'encender', 'apagar', 'abrir', 'cerrar']) }).parse(req.body)
+  const { comando } = z.object({ comando: z.enum(['verde', 'amarillo', 'rojo', 'encender', 'apagar', 'abrir', 'cerrar', 'enviar']) }).parse(req.body)
   const accion = await enviarComando({ id_actuador: idActuador, comando, origen: 'manual', id_usuario: (req as unknown as RequestAutenticado).usuario.id_usuario })
   res.status(202).json(accion)
 })

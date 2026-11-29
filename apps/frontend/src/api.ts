@@ -86,7 +86,7 @@ export interface Atencion {
 }
 export interface Actuador {
   id_actuador: number
-  tipo: 'torreta' | 'sirena' | 'valvula'
+  tipo: 'torreta' | 'sirena' | 'valvula' | 'correo'
   nombre: string
   activo: number
   id_accion: number | null
@@ -94,6 +94,9 @@ export interface Actuador {
   origen: string | null
   fecha_hora: string | null
   confirmada_en: string | null
+  habilitado?: boolean
+  ultimo_envio?: string | null
+  smtp_configurado?: boolean
 }
 export interface PinzaUmbral {
   id_pinza: number
@@ -213,7 +216,11 @@ export const api = {
   editarUsuario: (id: number, datos: Partial<{ nombre: string; correo: string; rol: RolApi; activo: boolean }>) =>
     pedir<Usuario>(`/usuarios/${id}`, { metodo: 'PUT', cuerpo: datos }),
   actuadores: () => pedir<Actuador[]>('/actuadores'),
-  comando: (id: number, comando: string) => pedir(`/actuadores/${id}/comando`, { metodo: 'POST', cuerpo: { comando } }),
+  comando: (id: number, comando: string) =>
+    pedir<{ id_accion: number; tipo: string; comando: string; enviados?: number; total?: number }>(`/actuadores/${id}/comando`, {
+      metodo: 'POST',
+      cuerpo: { comando },
+    }),
   exportarResumen: (desde?: Date, hasta?: Date) => {
     const params = new URLSearchParams()
     if (desde) params.set('desde', desde.toISOString())

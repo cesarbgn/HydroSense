@@ -1368,13 +1368,16 @@ function textoConfirmacion(actuador: Actuador | undefined) {
 }
 
 function Actuators() {
-  const { actuadores, dispositivos, recargarActuadores } = useDatos()
+  const { actuadores, dispositivos, recargarActuadores, ahora } = useDatos()
   const { notify } = useInteractions()
   const [enviando, setEnviando] = useState(false)
+  const [enviandoCorreo, setEnviandoCorreo] = useState(false)
   const valvula = actuadores.find((a) => a.tipo === "valvula")
   const sirena = actuadores.find((a) => a.tipo === "sirena")
   const torreta = actuadores.find((a) => a.tipo === "torreta")
+  const correo = actuadores.find((a) => a.tipo === "correo")
   const sirenOn = sirena?.comando === "encender"
+  const correoOn = correo ? (correo.habilitado ?? correo.comando !== "apagar") : false
   const conectados = dispositivos?.dispositivos.find((d) => d.tipo === "actuacion")?.estado === "online"
 
   const alternarSirena = async () => {
@@ -1390,12 +1393,49 @@ function Actuators() {
     }
   }
 
+  const alternarCorreo = async () => {
+    if (!correo) return
+    setEnviandoCorreo(true)
+    try {
+      await api.comando(correo.id_actuador, correoOn ? "apagar" : "encender")
+      await recargarActuadores()
+      notify(correoOn ? "Alertas por correo pausadas" : "Alertas por correo activadas")
+    } catch (error) {
+      notify(mensajeDe(error))
+    } finally {
+      setEnviandoCorreo(false)
+    }
+  }
+
+  const probarCorreo = async () => {
+    if (!correo) return
+    setEnviandoCorreo(true)
+    try {
+      const res = await api.comando(correo.id_actuador, "enviar")
+      await recargarActuadores()
+      const cant = res.enviados ?? 0
+      notify(cant === 1 ? "Correo de prueba enviado a 1 destinatario" : `Correo de prueba enviado a ${cant} destinatarios`)
+    } catch (error) {
+      notify(mensajeDe(error))
+    } finally {
+      setEnviandoCorreo(false)
+    }
+  }
+
+  const estadoCorreoTexto = !correo
+    ? "No configurado"
+    : correo.smtp_configurado === false
+      ? "SMTP sin configurar"
+      : correo.ultimo_envio
+        ? `Último envío: ${haceCuanto(correo.ultimo_envio, ahora)}`
+        : "Mailpit / SMTP listo"
+
   return (
     <section className="panel actuators">
       <div className="panel__head">
         <div>
           <h2>Actuadores</h2>
-          <p>Estado de la válvula, sirena y torreta</p>
+          <p>Estado de la válvula, sirena, torreta y correo</p>
         </div>
         <span className={`badge ${conectados ? "badge--success" : "badge--warning"}`}>{conectados ? "Conectados" : "Sin conexión"}</span>
       </div>
@@ -1438,6 +1478,35 @@ function Actuators() {
             <b>{torreta?.comando ? TEXTO_TORRETA[torreta.comando] : "Apagada"}</b>
           </div>
           <span className="color-dot" style={torreta?.comando ? { background: COLOR_TORRETA[torreta.comando] } : { background: "var(--line)" }} />
+        </div>
+        <div className="actuator">
+          <span className="actuator__icon info">
+            <Icon name="mail" />
+          </span>
+          <div>
+            <small>{correo?.nombre ?? "Alertas por correo"} · {estadoCorreoTexto}</small>
+            <b>{correoOn ? "Activadas" : "Pausadas"}</b>
+          </div>
+          <span className="actuator__actions">
+            <button
+              type="button"
+              className="actuator__test-btn"
+              onClick={probarCorreo}
+              disabled={enviandoCorreo || !correo}
+              title="Enviar correo de prueba ahora"
+            >
+              {enviandoCorreo ? "..." : "Probar"}
+            </button>
+            <button
+              type="button"
+              className={`switch ${correoOn ? "on info" : ""}`}
+              onClick={alternarCorreo}
+              disabled={enviandoCorreo || !correo}
+              aria-label="Alternar alertas por correo"
+            >
+              <i />
+            </button>
+          </span>
         </div>
       </div>
     </section>
@@ -1551,6 +1620,8 @@ function MaintenanceOverview({ setPage }: { setPage: (p: string) => void }) {
   const presionBaja = presionValida !== null && umbralPresion !== null && presionValida < umbralPresion
   const sirena = actuadores.find((a) => a.tipo === "sirena")
   const torreta = actuadores.find((a) => a.tipo === "torreta")
+  const correo = actuadores.find((a) => a.tipo === "correo")
+  const correoOn = correo ? (correo.habilitado ?? correo.comando !== "apagar") : true
   const senalizacion = sirena?.comando === "encender" || torreta?.comando === "rojo"
   const steps = [
     "Confirmar ubicación y asegurar el área",
@@ -1708,7 +1779,7 @@ function MaintenanceOverview({ setPage }: { setPage: (p: string) => void }) {
             <div>
               <b>{senalizacion ? "Señalización activa" : "Señalización apagada"}</b>
               <p>
-                Sirena: {sirena?.comando === "encender" ? "encendida" : "apagada"} · Torreta: {torreta?.comando ?? "apagada"}
+                Sirena: {sirena?.comando === "encender" ? "encendida" : "apagada"} · Torreta: {torreta?.comando ?? "apagada"} · Correo: {correoOn ? "activo" : "pausado"}
               </p>
             </div>
           </div>

@@ -76,6 +76,7 @@ async function crearAlerta(datos: {
   severidad: Severidad
   confianza: number | null
   posicionEstimadaM?: number | null
+  presionKpa?: number | null
   ts: number
   detalle: string
 }) {
@@ -88,6 +89,7 @@ async function crearAlerta(datos: {
   )
   if (posicion !== null) ultimaPosicionAlerta.set(idAlerta, posicion)
   log.aviso(`Alerta ${idAlerta} creada: ${datos.tipo} (${datos.severidad})`, datos.detalle)
+  const detectadaIso = datetimeAIso(detectadaEn)
   emitir('alerta', {
     id_alerta: idAlerta,
     id_tuberia: datos.pinza.id_tuberia,
@@ -97,11 +99,26 @@ async function crearAlerta(datos: {
     pinza: datos.pinza.nombre,
     confianza: datos.confianza,
     posicion_estimada_m: posicion,
-    detectada_en: datetimeAIso(detectadaEn),
+    detectada_en: detectadaIso,
   })
 
   // Correo y actuadores no detienen la ingesta: la alerta ya quedó guardada.
-  enSegundoPlano(notificarAlerta({ id_alerta: idAlerta, tipo: datos.tipo, severidad: datos.severidad, detalle: datos.detalle }), `notificar la alerta ${idAlerta}`)
+  enSegundoPlano(
+    notificarAlerta({
+      id_alerta: idAlerta,
+      id_tuberia: datos.pinza.id_tuberia,
+      tipo: datos.tipo,
+      severidad: datos.severidad,
+      detalle: datos.detalle,
+      pinza: datos.pinza.nombre,
+      posicion_estimada_m: posicion,
+      confianza: datos.confianza,
+      presion_kpa: datos.presionKpa ?? null,
+      umbral_presion_kpa: datos.tipo === 'presion_baja' ? datos.pinza.umbral_presion_kpa : null,
+      detectada_en: detectadaIso ?? undefined,
+    }),
+    `notificar la alerta ${idAlerta}`,
+  )
   if (config.ACTUADORES_AUTO) {
     enSegundoPlano(responderAlerta(idAlerta), `responder a la alerta ${idAlerta}`)
   }
@@ -205,6 +222,7 @@ export async function evaluarPresion(pinza: Pinza, valorKpa: number | null, ts: 
     tipo: 'presion_baja',
     severidad: severidadPorPresion(valorKpa, pinza.umbral_presion_kpa),
     confianza: null,
+    presionKpa: valorKpa,
     ts,
     detalle: `Presión de ${valorKpa} kPa bajo el umbral de ${pinza.umbral_presion_kpa} kPa.`,
   })

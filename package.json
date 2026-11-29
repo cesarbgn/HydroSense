@@ -9,8 +9,8 @@
   "scripts": {
     "dev:frontend": "pnpm --filter frontend dev",
     "dev:backend": "pnpm --filter backend dev",
-    "db:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --wait",
-    "db:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "db:up": "docker compose --env-file .env -f infra/docker-compose.yml --profile correo up -d --wait",
+    "db:down": "docker compose --env-file .env -f infra/docker-compose.yml --profile correo down",
     "db:test": "docker compose --env-file .env -f infra/docker-compose.yml exec -T mariadb sh /sql/correr_pruebas.sh",
     "seed": "pnpm --filter backend seed",
     "simulador": "pnpm --filter backend simulador",

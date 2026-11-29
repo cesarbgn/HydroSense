@@ -166,6 +166,15 @@ describe('regla de fuga', () => {
     await racha(5, {}, T0 + 5000)
     expect(await contar('alerta')).toBe(2)
   })
+
+  it('si el actuador de correo está apagado, omite el envío de correos al crear alerta', async () => {
+    const [{ id_dispositivo }] = await consultar<{ id_dispositivo: number }>("SELECT id_dispositivo FROM dispositivo WHERE tipo = 'actuacion' LIMIT 1")
+    const { insertId: idCorreo } = await ejecutar("INSERT INTO actuador (id_dispositivo, tipo, nombre) VALUES (?, 'correo', 'Alertas por correo')", [id_dispositivo])
+    await ejecutar("INSERT INTO accion_actuador (id_actuador, origen, comando, confirmada_en) VALUES (?, 'manual', 'apagar', NOW(3))", [idCorreo])
+    await racha(5)
+    await esperarHasta(async () => (await contar('accion_actuador', "origen = 'automatico'")) === 2)
+    expect(await contar('notificacion')).toBe(0)
+  })
 })
 
 describe('regla de presión', () => {

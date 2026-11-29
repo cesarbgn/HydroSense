@@ -213,4 +213,26 @@ describe('actuadores', () => {
   it('actuador inexistente: 404', async () => {
     await request(app).post('/api/actuadores/999999/comando').set(como(tecnico)).send({ comando: 'encender' }).expect(404)
   })
+
+  it('actuador correo: alterna encender/apagar sin depender de MQTT y reporta 503 al enviar sin SMTP', async () => {
+    const [{ id_dispositivo }] = await consultar<{ id_dispositivo: number }>("SELECT id_dispositivo FROM dispositivo WHERE tipo = 'actuacion' LIMIT 1")
+    const { insertId: idCorreo } = await ejecutar("INSERT INTO actuador (id_dispositivo, tipo, nombre) VALUES (?, 'correo', 'Alertas por correo')", [id_dispositivo])
+    estado.mqttConectado = false
+
+    const off = await request(app).post(`/api/actuadores/${idCorreo}/comando`).set(como(tecnico)).send({ comando: 'apagar' }).expect(202)
+    expect(off.body).toMatchObject({ tipo: 'correo', comando: 'apagar' })
+    expect(off.body.confirmada_en).not.toBeNull()
+    expect(publicar).not.toHaveBeenCalled()
+
+    const listaOff = await request(app).get('/api/actuadores').set(como(tecnico)).expect(200)
+    const correoOff = listaOff.body.find((a: { id_actuador: number }) => a.id_actuador === idCorreo)
+    expect(correoOff).toMatchObject({ tipo: 'correo', habilitado: false, smtp_configurado: false })
+
+    await request(app).post(`/api/actuadores/${idCorreo}/comando`).set(como(tecnico)).send({ comando: 'encender' }).expect(202)
+    const listaOn = await request(app).get('/api/actuadores').set(como(tecnico)).expect(200)
+    const correoOn = listaOn.body.find((a: { id_actuador: number }) => a.id_actuador === idCorreo)
+    expect(correoOn).toMatchObject({ tipo: 'correo', habilitado: true })
+
+    await request(app).post(`/api/actuadores/${idCorreo}/comando`).set(como(tecnico)).send({ comando: 'enviar' }).expect(503)
+  })
 })
