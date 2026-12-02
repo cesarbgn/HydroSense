@@ -39,6 +39,11 @@ const presionBaja = new Map<number, Sostenido>()
 const ultimaPosicionAlerta = new Map<number, number>()
 
 const pendientes = new Set<Promise<void>>()
+let modoRespuestaOverride: 'completo' | 'preventivo' | null = null
+
+export function fijarModoRespuestaActuadores(modo: 'completo' | 'preventivo' | null) {
+  modoRespuestaOverride = modo
+}
 
 export function enSegundoPlano(trabajo: Promise<void>, descripcion: string) {
   const tarea = trabajo.catch((error) => log.error(`No se pudo ${descripcion}`, error)).finally(() => pendientes.delete(tarea))
@@ -55,6 +60,7 @@ export function reiniciarSeguimiento() {
   rachas.clear()
   presionBaja.clear()
   ultimaPosicionAlerta.clear()
+  modoRespuestaOverride = null
 }
 
 function redondearPosicion(valor: number | null | undefined): number | null {
@@ -120,7 +126,8 @@ async function crearAlerta(datos: {
     `notificar la alerta ${idAlerta}`,
   )
   if (config.ACTUADORES_AUTO) {
-    enSegundoPlano(responderAlerta(idAlerta), `responder a la alerta ${idAlerta}`)
+    const modoRespuesta = modoRespuestaOverride ?? 'completo'
+    enSegundoPlano(responderAlerta(idAlerta, modoRespuesta), `responder a la alerta ${idAlerta}`)
   }
   return idAlerta
 }

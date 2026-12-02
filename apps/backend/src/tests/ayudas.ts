@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt'
 import { ejecutar, consultar } from '../db/pool.js'
 import { esperarPendientes, reiniciarSeguimiento } from '../services/alertas.js'
 import { invalidarCatalogo } from '../services/catalogo.js'
+import { reiniciarControlSim } from '../services/controlSim.js'
 import { procesarMensaje, reiniciarIngesta } from '../services/ingesta.js'
 
 export const TOPICO = {
@@ -38,6 +39,7 @@ export async function reiniciarBd() {
   invalidarCatalogo()
   reiniciarSeguimiento()
   reiniciarIngesta()
+  reiniciarControlSim()
 }
 
 export const enviar = (topico: string, datos: unknown) => procesarMensaje(topico, Buffer.from(typeof datos === 'string' ? datos : JSON.stringify(datos)))

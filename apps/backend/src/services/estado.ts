@@ -5,4 +5,9 @@ export const estado = {
   mqttConectado: false,
   dispositivos: { acq01: 'desconocido', act01: 'desconocido' } as Record<string, EstadoConexion>,
   ultimoMensaje: {} as Record<string, string>,
+  control: {
+    suprimirPresion: false,
+    suprimirVibracion: false,
+    suprimirDeteccion: false,
+  },
 }

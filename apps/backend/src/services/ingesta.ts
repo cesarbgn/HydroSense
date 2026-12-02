@@ -57,8 +57,16 @@ async function guardarLectura(idPinza: number, pinza: string, tipo: 'presion' | 
   return nueva
 }
 
+function esMensajeSimulado(datos: unknown): boolean {
+  return typeof datos === 'object' && datos !== null && (datos as { _sim?: unknown })._sim === true
+}
+
 async function procesarProceso(datos: unknown) {
   const mensaje = procesoEsquema.parse(datos)
+  if (!esMensajeSimulado(datos) && estado.control.suprimirPresion) {
+    await tocarDispositivo('acq01')
+    return
+  }
   const pinza = await pinzaPorNombre(PINZA_PROCESO)
   if (!pinza) throw new Error(`No existe la pinza ${PINZA_PROCESO}`)
   const fecha = msADatetime(mensaje.ts)
@@ -71,6 +79,10 @@ async function procesarProceso(datos: unknown) {
 
 async function procesarVibracion(datos: unknown) {
   const mensaje = vibracionEsquema.parse(datos)
+  if (!esMensajeSimulado(datos) && estado.control.suprimirVibracion) {
+    await tocarDispositivo('acq01')
+    return
+  }
   const pinza = await pinzaPorNombre(mensaje.pinza)
   if (!pinza) throw new Error(`Pinza desconocida: ${mensaje.pinza}`)
   const fecha = msADatetime(mensaje.ts)
@@ -96,6 +108,9 @@ async function procesarVibracion(datos: unknown) {
 
 async function procesarDeteccion(datos: unknown) {
   const mensaje = deteccionEsquema.parse(datos)
+  if (!esMensajeSimulado(datos) && estado.control.suprimirDeteccion) {
+    return
+  }
   const pinza = await pinzaPorNombre(mensaje.pinza)
   if (!pinza) throw new Error(`Pinza desconocida: ${mensaje.pinza}`)
   respaldo.registrarDeteccion(mensaje.ts)

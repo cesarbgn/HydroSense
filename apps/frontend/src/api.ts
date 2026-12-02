@@ -132,6 +132,44 @@ export interface EstadoSistema {
   ultimo_mensaje: Record<string, string>
 }
 
+export type EscenarioControl = 'normal' | 'fuga_critica' | 'fuga_preventiva' | 'ruido_externo'
+
+export interface EstadoControl {
+  escenario: EscenarioControl
+  simular_presion: boolean
+  solo_alertas_control: boolean
+  posicion_m: number
+  presion_kpa: number
+  presion_objetivo_kpa: number
+  sirena_silenciada: boolean
+  programado: {
+    escenario: EscenarioControl
+    posicion_m: number
+    ejecuta_en: string
+    restantes_ms: number
+    total_seg: number
+  } | null
+  alertas_activas: number
+  ultima_alerta: {
+    id_alerta: number
+    tipo: string
+    severidad: string
+    estado: string
+    posicion_estimada_m: number | null
+    detectada_en: string | null
+  } | null
+  mqtt_conectado: boolean
+  dispositivos: Record<string, string>
+  tuberia: {
+    nombre: string
+    longitud_m: number
+    pos_pinza_a: number
+    pos_pinza_b: number
+  }
+  ultima_accion: string | null
+  ultimo_evento_en: string | null
+}
+
 export class ErrorApi extends Error {
   constructor(
     public readonly estado: number,
@@ -257,6 +295,34 @@ export const api = {
 
 export function conectarTiempoReal(): Socket {
   return io(API_URL, { auth: (enviar) => enviar({ token: leerSesion()?.token }) })
+}
+
+async function pedirControl<T>(ruta: string, opciones: { metodo?: string; cuerpo?: unknown } = {}): Promise<T> {
+  let respuesta: Response
+  try {
+    respuesta = await fetch(`${API_URL}/api/control${ruta}`, {
+      method: opciones.metodo ?? 'GET',
+      headers: opciones.cuerpo === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
+    })
+  } catch {
+    throw new ErrorApi(0, 'No se pudo conectar con el servidor HydroSense')
+  }
+  const datos = (await respuesta.json().catch(() => null)) as { error?: string } | null
+  if (!respuesta.ok) {
+    throw new ErrorApi(respuesta.status, datos?.error ?? 'Error al ejecutar control')
+  }
+  return datos as T
+}
+
+export const controlApi = {
+  estado: () => pedirControl<EstadoControl>('/estado'),
+  activarEscenario: (datos: { escenario: EscenarioControl; delay_sec?: number; posicion_m?: number }) =>
+    pedirControl<EstadoControl>('/escenario', { metodo: 'POST', cuerpo: datos }),
+  cancelarTimer: () => pedirControl<EstadoControl>('/cancelar-timer', { metodo: 'POST' }),
+  silenciarSirena: () => pedirControl<EstadoControl>('/silenciar-sirena', { metodo: 'POST' }),
+  actualizarConfig: (datos: { simular_presion?: boolean; solo_alertas_control?: boolean; posicion_m?: number }) =>
+    pedirControl<EstadoControl>('/config', { metodo: 'POST', cuerpo: datos }),
 }
 
 // ---------- Formato para pantalla ----------

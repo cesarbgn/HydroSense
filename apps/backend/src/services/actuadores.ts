@@ -110,12 +110,19 @@ export async function confirmarAccion(idAccion: number, ok: boolean, ts: number)
 }
 
 /** Señalización automática al crear una alerta. Un fallo aquí no debe impedir el resto del flujo. */
-export async function responderAlerta(idAlerta: number) {
+export async function responderAlerta(idAlerta: number, modo: 'completo' | 'preventivo' = 'completo') {
   const actuadores = await consultar<{ id_actuador: number; tipo: TipoActuador }>(
     "SELECT id_actuador, tipo FROM actuador WHERE activo = TRUE AND tipo IN ('torreta', 'sirena')",
   )
   for (const { id_actuador, tipo } of actuadores) {
-    const comando = tipo === 'torreta' ? 'rojo' : 'encender'
+    const comando =
+      modo === 'preventivo'
+        ? tipo === 'torreta'
+          ? 'amarillo'
+          : 'apagar'
+        : tipo === 'torreta'
+          ? 'rojo'
+          : 'encender'
     await enviarComando({ id_actuador, comando, origen: 'automatico', id_alerta: idAlerta }).catch((error) =>
       log.error(`No se pudo enviar ${comando} a ${tipo}`, error),
     )
@@ -123,7 +130,7 @@ export async function responderAlerta(idAlerta: number) {
 }
 
 /** Restablece sirena (apagar) y torreta (verde) al cerrarse la última alerta abierta. */
-export async function restablecerActuadores(idAlerta: number) {
+export async function restablecerActuadores(idAlerta: number | null = null) {
   const actuadores = await consultar<{ id_actuador: number; tipo: TipoActuador }>(
     "SELECT id_actuador, tipo FROM actuador WHERE activo = TRUE AND tipo IN ('torreta', 'sirena')",
   )
