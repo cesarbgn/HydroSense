@@ -31,8 +31,11 @@ let soloAlertasControl = true
 let posicionM = 1.5
 let presionActual = PRESION_NORMAL_KPA
 let presionObjetivo = PRESION_NORMAL_KPA
+let derivaPresion = 0
 let sirenaSilenciada = false
 let fase = 0
+let confianzaActiva = 0.96
+let posicionActiva = 1.5
 let escenarioIniciadoEn = Date.now()
 let ultimoTsEmitido = 0
 let ultimaAccion: string | null = null
@@ -93,30 +96,45 @@ async function calcularObjetivoPresion(modo: EscenarioControl): Promise<number> 
   const { umbralPresion } = await obtenerGeometria()
   const baseNormal = Math.max(PRESION_NORMAL_KPA, umbralPresion + 90)
   if (modo === 'fuga_critica') {
-    // Caída pronunciada y realista (~230 -> ~142 kPa) sin disparar una segunda alerta duplicada de presión baja.
-    return redondear(Math.min(baseNormal - 55, Math.max(umbralPresion + 12, 142)), 1)
+    // Caída realista y moderada (~230 -> ~192 kPa, ~-16%) sin disparar alerta duplicada de presión baja.
+    return redondear(Math.max(umbralPresion + 15, baseNormal - 38), 1)
   }
   if (modo === 'fuga_preventiva') {
-    // Caída moderada (~230 -> ~188 kPa) que acompaña la alerta preventiva ámbar.
-    return redondear(Math.min(baseNormal - 30, Math.max(umbralPresion + 35, 188)), 1)
+    // Descenso leve (~230 -> ~212 kPa, ~-8%) acorde a una alerta preventiva.
+    return redondear(Math.max(umbralPresion + 30, baseNormal - 18), 1)
   }
   return redondear(baseNormal, 1)
 }
 
 function avanzarPresion(saltoInicial = false): number {
   fase += 1
-  const factor = saltoInicial ? 0.45 : 0.32
+  // Transición hidráulica gradual (sin escalones bruscos) + deriva orgánica no periódica (Ornstein-Uhlenbeck).
+  const factor = saltoInicial ? 0.16 : 0.14
   presionActual += (presionObjetivo - presionActual) * factor
 
-  let ruido = 0
-  if (escenario === 'fuga_critica') {
-    ruido = Math.sin(fase * 0.95) * 1.9 + (Math.random() - 0.5) * 1.8
-  } else if (escenario === 'fuga_preventiva') {
-    ruido = Math.sin(fase * 0.72) * 1.3 + (Math.random() - 0.5) * 1.1
-  } else {
-    ruido = Math.sin(fase * 0.52) * 1.15 + Math.sin(fase * 1.27) * 0.45 + (Math.random() - 0.5) * 0.65
-  }
-  return redondear(Math.max(40, presionActual + ruido), 1)
+  const escalaDeriva = escenario === 'fuga_critica' ? 0.48 : escenario === 'fuga_preventiva' ? 0.34 : 0.22
+  const topeDeriva = escenario === 'fuga_critica' ? 1.4 : escenario === 'fuga_preventiva' ? 1.0 : 0.65
+  derivaPresion = derivaPresion * 0.86 + (Math.random() - 0.5) * 2 * escalaDeriva
+  derivaPresion = Math.max(-topeDeriva, Math.min(topeDeriva, derivaPresion))
+
+  const ruidoAdc =
+    escenario === 'fuga_critica'
+      ? (Math.random() - 0.5) * 0.7
+      : escenario === 'fuga_preventiva'
+        ? (Math.random() - 0.5) * 0.5
+        : (Math.random() - 0.5) * 0.36
+
+  return redondear(Math.max(40, presionActual + derivaPresion + ruidoAdc), 1)
+}
+
+function confianzaNatural(esCritica: boolean): number {
+  const base = esCritica ? 0.95 + Math.random() * 0.035 : 0.86 + Math.random() * 0.055
+  return redondear(base, 2)
+}
+
+function posicionNatural(baseM: number, longitudM: number): number {
+  const jitter = (Math.random() - 0.5) * 0.08
+  return redondear(Math.max(0.2, Math.min(Math.max(1.0, longitudM - 0.2), baseM + jitter)), 2)
 }
 
 async function emitirPresion(saltoInicial = false) {
@@ -323,11 +341,12 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
   // Escenarios de fuga ('fuga_critica' o 'fuga_preventiva')
   const esCritica = nuevo === 'fuga_critica'
   const severidadDeseada = esCritica ? 'alta' : 'media'
-  const confianza = esCritica ? 0.97 : 0.89
+  confianzaActiva = confianzaNatural(esCritica)
+  posicionActiva = posicionNatural(posicionM, geom.longitudM)
   sirenaSilenciada = !esCritica
   ultimaAccion = esCritica
-    ? `Fuga crítica activa · ${posicionM} m`
-    : `Alerta preventiva activa · ${posicionM} m`
+    ? `Fuga crítica activa · ${posicionActiva.toFixed(2)} m`
+    : `Alerta preventiva activa · ${posicionActiva.toFixed(2)} m`
 
   // Si ya hay una alerta abierta de distinta severidad, la cerramos silenciosamente para permitir el cambio limpio (ej. Ámbar -> Crítica).
   const [abierta] = await consultar<{ id_alerta: number; severidad: string }>(
@@ -351,14 +370,16 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
   })
   // Tres detecciones sostenidas cumplen FUGA_SOSTENIDA_MS (4 s) al instante.
   const instantes = [ahora - 4_200, ahora - 2_100, ahora]
-  for (const ts of instantes) {
+  for (let i = 0; i < instantes.length; i++) {
+    const ts = instantes[i]!
+    const confPaso = i === instantes.length - 1 ? confianzaActiva : redondear(Math.max(esCritica ? 0.95 : 0.85, confianzaActiva - 0.01), 2)
     await inyectar('hydrosense/pi/deteccion', {
       ts,
       pinza: pinzaCercana,
       clase: 'fuga',
-      confianza,
+      confianza: confPaso,
       version_modelo: VERSION_MODELO_DEMO,
-      posicion_estimada_m: posicionM,
+      posicion_estimada_m: posicionActiva,
     })
   }
 
@@ -392,9 +413,9 @@ async function ejecutarTick() {
           ts: siguienteTs(),
           pinza: pinzaCercana,
           clase: 'fuga',
-          confianza: escenarioTick === 'fuga_critica' ? 0.97 : 0.89,
+          confianza: confianzaNatural(escenarioTick === 'fuga_critica'),
           version_modelo: VERSION_MODELO_DEMO,
-          posicion_estimada_m: posicionM,
+          posicion_estimada_m: posicionActiva,
         })
       }
     }
@@ -467,8 +488,11 @@ export function reiniciarControlSim() {
   posicionM = 1.5
   presionActual = PRESION_NORMAL_KPA
   presionObjetivo = PRESION_NORMAL_KPA
+  derivaPresion = 0
   sirenaSilenciada = false
   fase = 0
+  confianzaActiva = 0.96
+  posicionActiva = 1.5
   ultimoTsEmitido = 0
   ultimaAccion = null
   ultimoEventoEn = null

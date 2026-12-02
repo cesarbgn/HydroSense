@@ -353,7 +353,7 @@ export default function ControlPage() {
                   </span>
                   <span className="ctrl-scenario__copy">
                     <b>Fuga crítica</b>
-                    <small>Presión a 1.42 bar · Alerta alta, torreta roja, sirena y correo</small>
+                    <small>Descenso a ~1.92 bar · Alerta alta, torreta roja, sirena y correo</small>
                   </span>
                   {escenarioActual === 'fuga_critica' ? (
                     <span className="ctrl-scenario__tag ctrl-scenario__tag--danger">Activa</span>
@@ -381,7 +381,7 @@ export default function ControlPage() {
                   </span>
                   <span className="ctrl-scenario__copy">
                     <b>Alerta preventiva</b>
-                    <small>Presión a 1.88 bar · Severidad media y torreta ámbar, sin sirena</small>
+                    <small>Descenso a ~2.12 bar · Severidad media y torreta ámbar, sin sirena</small>
                   </span>
                   {escenarioActual === 'fuga_preventiva' ? (
                     <span className="ctrl-scenario__tag ctrl-scenario__tag--warning">Activa</span>
