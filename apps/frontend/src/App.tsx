@@ -17,7 +17,9 @@ import {
   type Actuador,
   type Alerta,
   type Atencion,
+  type Dispositivo,
   type EstadoAlerta,
+  type EstadoDispositivos,
   type EstadoSistema,
   type Lectura,
   type Rol,
@@ -28,7 +30,7 @@ import {
 } from "./api"
 import { DatosProvider, useDatos } from "./datos"
 
-type IconName = "overview" | "devices" | "alerts" | "thresholds" | "users" | "settings" | "bell" | "menu" | "close" | "chevron" | "activity" | "flow" | "valve" | "siren" | "tower" | "search" | "plus" | "download" | "more" | "check" | "wifi" | "mail" | "shield" | "lock" | "eye" | "eyeOff"
+type IconName = "overview" | "devices" | "alerts" | "thresholds" | "users" | "settings" | "bell" | "menu" | "close" | "chevron" | "activity" | "flow" | "valve" | "siren" | "tower" | "search" | "plus" | "download" | "more" | "check" | "wifi" | "mail" | "shield" | "lock" | "eye" | "eyeOff" | "server" | "cpu"
 
 const paths: Record<IconName, React.ReactNode> = {
   overview: (
@@ -157,6 +159,21 @@ const paths: Record<IconName, React.ReactNode> = {
       <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
     </>
   ),
+  server: (
+    <>
+      <rect x="3" y="4" width="18" height="7" rx="2" />
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <circle cx="7" cy="7.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="7" cy="16.5" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  cpu: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" />
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+    </>
+  ),
 }
 
 type DialogKind = "notifications" | "analysis" | "site" | "device" | "deviceActions" | "export" | "alert" | "invite" | "userActions"
@@ -205,6 +222,21 @@ const tonoAlerta = (a: Alerta) => (!estaAbierta(a) ? "success" : a.severidad ===
 
 function ultimaLectura(lecturas: Lectura[], tipo: Lectura["tipo"]) {
   return lecturas.find((l) => l.tipo === tipo) ?? null
+}
+
+function resumenEquipos(dispositivos: EstadoDispositivos | null) {
+  const infra = dispositivos?.infraestructura ?? []
+  const esp = dispositivos?.dispositivos ?? []
+  const todos = [...infra, ...esp]
+  return {
+    total: todos.length,
+    enLinea: todos.filter((d) => d.estado === "online").length,
+    activos: todos.filter((d) => d.activo).length,
+  }
+}
+
+function nombreEquipoEsp(d: Dispositivo) {
+  return d.tipo === "adquisicion" ? "ESP32 Adquisición" : "ESP32 Actuación"
 }
 
 function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void }) {
@@ -462,7 +494,7 @@ function Dialog({ estado, onClose }: { estado: DialogState; onClose: () => void 
             <button className="selected" onClick={onClose}>
               <span>
                 <b>{tuberia?.nombre ?? "Sin tubería registrada"}</b>
-                <small>{dispositivos?.dispositivos.length ?? 0} equipos conectados · Sitio principal</small>
+                <small>{resumenEquipos(dispositivos).total} equipos conectados · Sitio principal</small>
               </span>
               <Icon name="check" />
             </button>
@@ -900,8 +932,7 @@ function Sidebar({
     setPage(id)
     onClose()
   }
-  const enLinea = dispositivos?.dispositivos.filter((d) => d.estado === "online").length ?? 0
-  const total = dispositivos?.dispositivos.length ?? 0
+  const { enLinea, total } = resumenEquipos(dispositivos)
   const operativo = conectado && Boolean(dispositivos?.mqtt_conectado) && total > 0 && enLinea === total
   const ultima = lecturas.map((l) => l.fecha_hora).sort().at(-1) ?? null
   return (
@@ -1583,7 +1614,7 @@ function Overview({ setPage }: { setPage: (p: string) => void }) {
   })
   const piezoA = medicionVibracion(vibracion.find((v) => v.pinza === "A"), "Piezoeléctrico · Pinza A")
   const piezoB = medicionVibracion(vibracion.find((v) => v.pinza === "B"), "Piezoeléctrico · Pinza B")
-  const lista = dispositivos?.dispositivos ?? []
+  const equipos = resumenEquipos(dispositivos)
   return (
     <>
       {principal && (
@@ -1630,7 +1661,7 @@ function Overview({ setPage }: { setPage: (p: string) => void }) {
         <MetricCard
           icon="wifi"
           label="Conectividad"
-          value={`${lista.filter((d) => d.estado === "online").length}/${lista.length}`}
+          value={`${equipos.enLinea}/${equipos.total}`}
           unit=""
           note="Dispositivos en línea"
           tone="green"
@@ -1876,6 +1907,7 @@ interface FilaDispositivo {
   name: string
   meta: string
   type: string
+  icon: IconName
   last: string
   status: string
   aviso: boolean
@@ -1887,15 +1919,27 @@ function Devices() {
   const { openDialog } = useInteractions()
   const { dispositivos, vibracion, lecturas, actuadores, ahora } = useDatos()
   const [busqueda, setBusqueda] = useState("")
+  const infra = dispositivos?.infraestructura ?? []
   const lista = dispositivos?.dispositivos ?? []
   const pinzas = dispositivos?.pinzas ?? []
   const adquisicion = lista.find((d) => d.tipo === "adquisicion")
+  const equipos = resumenEquipos(dispositivos)
 
   const filas: FilaDispositivo[] = [
+    ...infra.map((n) => ({
+      name: n.nombre,
+      meta: n.detalle,
+      type: n.tipo === "servidor" ? "Edge Hub" : "Acelerador IA",
+      icon: (n.tipo === "servidor" ? "server" : "cpu") as IconName,
+      last: n.estado === "online" ? "Ahora" : haceCuanto(n.ultima_conexion, ahora),
+      status: ESTADO_CONEXION[n.estado] ?? n.estado,
+      aviso: n.estado !== "online",
+    })),
     ...lista.map((d) => ({
-      name: d.nombre,
-      meta: `MAC · ${d.mac}`,
+      name: nombreEquipoEsp(d),
+      meta: `${d.clave} · MAC ${d.mac}`,
       type: d.tipo === "adquisicion" ? "Adquisición" : "Actuación",
+      icon: "devices" as IconName,
       last: haceCuanto(d.ultima_conexion, ahora),
       status: ESTADO_CONEXION[d.estado] ?? d.estado,
       aviso: d.estado !== "online",
@@ -1909,6 +1953,7 @@ function Devices() {
         name: `Pinza ${p.nombre}`,
         meta: `${p.tuberia} · ${p.posicion_m} m`,
         type: "Sensor",
+        icon: "activity" as IconName,
         last: haceCuanto(vib?.fecha_hora ?? null, ahora),
         status: !conectada ? "Sin conexión" : conFalla ? "Atención" : "En línea",
         aviso: !conectada || Boolean(conFalla),
@@ -1935,7 +1980,7 @@ function Devices() {
           <span className="summary-icon green">
             <Icon name="wifi" />
           </span>
-          <b>{lista.filter((d) => d.activo).length}</b>
+          <b>{equipos.activos}</b>
           <small>Dispositivos activos</small>
         </div>
         <div>
@@ -1965,7 +2010,7 @@ function Devices() {
           <div className="table-row" key={d.name}>
             <span className="device-name">
               <i>
-                <Icon name={d.type === "Sensor" ? "activity" : "devices"} />
+                <Icon name={d.icon} />
               </i>
               <span>
                 <b>{d.name}</b>

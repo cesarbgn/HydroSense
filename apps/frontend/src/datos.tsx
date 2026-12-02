@@ -78,6 +78,14 @@ export function DatosProvider({ sesion, children }: { sesion: Sesion; children: 
     return () => window.clearInterval(reloj)
   }, [])
 
+  // Refresca telemetría de infraestructura (temperatura Pi, uptime y conexión física del Coral USB).
+  useEffect(() => {
+    const refresco = window.setInterval(() => {
+      void api.dispositivos().then(setDispositivos).catch(() => {})
+    }, 10_000)
+    return () => window.clearInterval(refresco)
+  }, [])
+
   useEffect(() => {
     void recargarTodo()
     const socket: Socket = conectarTiempoReal()

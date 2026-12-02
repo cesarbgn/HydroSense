@@ -1,6 +1,10 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { procesoEsquema, vibracionEsquema } from '../mqtt/esquemas.js'
 import { severidadPorConfianza, severidadPorPresion } from '../services/alertas.js'
+import { detectarCoralUsb, formatearUptime } from '../services/infraestructura.js'
 import { normalizarMedicion, normalizarTemperatura } from '../services/ingesta.js'
 import { CID_LOGO_CORREO, construirCorreoAlerta, construirCorreoCierre } from '../services/plantillaCorreo.js'
 import { RespaldoRms, type Bandas } from '../services/respaldoRms.js'
@@ -208,5 +212,35 @@ describe('plantilla de correo de alerta', () => {
     expect(correo.html).toContain('Torreta verde y sirena apagada')
     expect(correo.html).toContain('&lt;T&gt;')
     expect(correo.text).toContain('Se reparó la unión <T>')
+  })
+})
+
+describe('infraestructura Edge (Raspberry Pi y Coral USB)', () => {
+  it('detecta Coral USB en modo inicial (1a6e:089a) e inicializado (18d1:9302)', () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'hs-usb-'))
+    try {
+      expect(detectarCoralUsb(tmp)).toEqual({ conectado: false, busUsb: null, modelo: null })
+
+      const d1 = path.join(tmp, '2-1')
+      mkdirSync(d1)
+      writeFileSync(path.join(d1, 'idVendor'), '1a6e\n')
+      writeFileSync(path.join(d1, 'idProduct'), '089a\n')
+      writeFileSync(path.join(d1, 'speed'), '5000\n')
+      expect(detectarCoralUsb(tmp)).toEqual({ conectado: true, busUsb: 'USB 3.0', modelo: 'Google Edge TPU' })
+
+      writeFileSync(path.join(d1, 'idVendor'), '18d1\n')
+      writeFileSync(path.join(d1, 'idProduct'), '9302\n')
+      writeFileSync(path.join(d1, 'speed'), '480\n')
+      expect(detectarCoralUsb(tmp)).toEqual({ conectado: true, busUsb: 'USB 2.0', modelo: 'Google Edge TPU' })
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('formatea uptime de forma legible', () => {
+    expect(formatearUptime(45)).toBe('45 s')
+    expect(formatearUptime(600)).toBe('10 min')
+    expect(formatearUptime(3900)).toBe('1 h 5 min')
+    expect(formatearUptime(90000)).toBe('1 d 1 h')
   })
 })

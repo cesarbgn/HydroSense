@@ -9,6 +9,7 @@ import { hashPassword, iniciarSesion } from '../services/auth.js'
 import { invalidarCatalogo } from '../services/catalogo.js'
 import { normalizarTrasCierreExterno } from '../services/controlSim.js'
 import { estado } from '../services/estado.js'
+import { obtenerInfraestructura } from '../services/infraestructura.js'
 import { notificarCierreAlerta } from '../services/notificaciones.js'
 import { datetimeAIso, isoADatetime } from '../tiempo.js'
 import { requiereRol, requiereSesion, type RequestAutenticado } from './middleware.js'
@@ -233,6 +234,7 @@ api.get('/dispositivos', async (_req, res) => {
   )
   res.json({
     mqtt_conectado: estado.mqttConectado,
+    infraestructura: obtenerInfraestructura(),
     dispositivos: dispositivos.map((d) => ({
       ...d,
       ultima_conexion: datetimeAIso(d.ultima_conexion),

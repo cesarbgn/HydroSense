@@ -54,8 +54,19 @@ export interface PinzaDispositivo {
   activo: number
   tuberia: string
 }
+export interface NodoInfraestructura {
+  id: string
+  clave: 'rpi4' | 'coral01'
+  tipo: 'servidor' | 'acelerador_ia'
+  nombre: string
+  estado: 'online' | 'offline'
+  detalle: string
+  ultima_conexion: string | null
+  activo: number
+}
 export interface EstadoDispositivos {
   mqtt_conectado: boolean
+  infraestructura?: NodoInfraestructura[]
   dispositivos: Dispositivo[]
   pinzas: PinzaDispositivo[]
 }
