@@ -19,10 +19,16 @@ interface ProgramadoInterno {
   totalSeg: number
 }
 
-const PRESION_NORMAL_KPA = 230.2
+const PRESION_NORMAL_KPA = 230.0
 const VERSION_MODELO_DEMO = 'hs-v2.1'
 const DURACION_RUIDO_MS = 6_000
 const TICK_MS = 1_000
+const TIMEOUT_VIB_REAL_MS = 4_000
+
+const BASE_VIB_DEFAULT: Record<'A' | 'B', { rms: number; b1: number; b2: number; b3: number }> = {
+  A: { rms: 5.6, b1: 1.5, b2: 1.55, b3: 1.85 },
+  B: { rms: 1.35, b1: 0.25, b2: 0.28, b3: 0.35 },
+}
 
 let activo = false
 let escenario: EscenarioControl = 'normal'
@@ -32,6 +38,8 @@ let posicionM = 1.5
 let presionActual = PRESION_NORMAL_KPA
 let presionObjetivo = PRESION_NORMAL_KPA
 let derivaPresion = 0
+let rmsActual: Record<'A' | 'B', number | null> = { A: null, B: null }
+let derivaVib: Record<'A' | 'B', number> = { A: 0, B: 0 }
 let sirenaSilenciada = false
 let fase = 0
 let confianzaActiva = 0.96
@@ -96,33 +104,33 @@ async function calcularObjetivoPresion(modo: EscenarioControl): Promise<number> 
   const { umbralPresion } = await obtenerGeometria()
   const baseNormal = Math.max(PRESION_NORMAL_KPA, umbralPresion + 90)
   if (modo === 'fuga_critica') {
-    // Caída realista y moderada (~230 -> ~192 kPa, ~-16%) sin disparar alerta duplicada de presión baja.
-    return redondear(Math.max(umbralPresion + 15, baseNormal - 38), 1)
+    // Caída sutil y realista de ~0.04 bar (~4.0 kPa) respecto a la presión nominal.
+    return redondear(Math.max(umbralPresion + 10, baseNormal - 4.0), 1)
   }
   if (modo === 'fuga_preventiva') {
-    // Descenso leve (~230 -> ~212 kPa, ~-8%) acorde a una alerta preventiva.
-    return redondear(Math.max(umbralPresion + 30, baseNormal - 18), 1)
+    // Descenso leve de ~0.02 bar (~2.2 kPa) acorde a una alerta preventiva.
+    return redondear(Math.max(umbralPresion + 12, baseNormal - 2.2), 1)
   }
   return redondear(baseNormal, 1)
 }
 
 function avanzarPresion(saltoInicial = false): number {
   fase += 1
-  // Transición hidráulica gradual (sin escalones bruscos) + deriva orgánica no periódica (Ornstein-Uhlenbeck).
-  const factor = saltoInicial ? 0.16 : 0.14
+  // Transición hidráulica muy suave + deriva orgánica no periódica (Ornstein-Uhlenbeck).
+  const factor = saltoInicial ? 0.22 : 0.16
   presionActual += (presionObjetivo - presionActual) * factor
 
-  const escalaDeriva = escenario === 'fuga_critica' ? 0.48 : escenario === 'fuga_preventiva' ? 0.34 : 0.22
-  const topeDeriva = escenario === 'fuga_critica' ? 1.4 : escenario === 'fuga_preventiva' ? 1.0 : 0.65
-  derivaPresion = derivaPresion * 0.86 + (Math.random() - 0.5) * 2 * escalaDeriva
+  const escalaDeriva = escenario === 'fuga_critica' ? 0.18 : escenario === 'fuga_preventiva' ? 0.15 : 0.12
+  const topeDeriva = escenario === 'fuga_critica' ? 0.5 : escenario === 'fuga_preventiva' ? 0.45 : 0.35
+  derivaPresion = derivaPresion * 0.88 + (Math.random() - 0.5) * 2 * escalaDeriva
   derivaPresion = Math.max(-topeDeriva, Math.min(topeDeriva, derivaPresion))
 
   const ruidoAdc =
     escenario === 'fuga_critica'
-      ? (Math.random() - 0.5) * 0.7
+      ? (Math.random() - 0.5) * 0.28
       : escenario === 'fuga_preventiva'
-        ? (Math.random() - 0.5) * 0.5
-        : (Math.random() - 0.5) * 0.36
+        ? (Math.random() - 0.5) * 0.24
+        : (Math.random() - 0.5) * 0.2
 
   return redondear(Math.max(40, presionActual + derivaPresion + ruidoAdc), 1)
 }
@@ -149,56 +157,89 @@ async function emitirPresion(saltoInicial = false) {
   return valor
 }
 
-async function emitirVibracionEscenario(modo: EscenarioControl) {
+function obtenerBasePinza(pinza: 'A' | 'B') {
+  const real = estado.control.lineaBaseVib[pinza]
+  if (real && real.rms > 0.05) {
+    return { rms: real.rms, b1: real.b1, b2: real.b2, b3: real.b3 }
+  }
+  return BASE_VIB_DEFAULT[pinza]
+}
+
+async function emitirVibracionEscenario(modo: EscenarioControl, saltoInicial = false) {
   const { posA, posB } = await obtenerGeometria()
   const dA = Math.abs(posicionM - posA)
   const dB = Math.abs(posicionM - posB)
-  const pesoA = Math.max(0.58, Math.min(1.22, 1.16 / (1 + 0.34 * dA)))
-  const pesoB = Math.max(0.58, Math.min(1.22, 1.16 / (1 + 0.34 * dB)))
+  // Proximidad normalizada [0.45 .. 1.0]: la pinza más cercana a la fuga percibe mayor incremento.
+  const proxA = Math.max(0.45, Math.min(1.0, 1 / (1 + 0.45 * dA)))
+  const proxB = Math.max(0.45, Math.min(1.0, 1 / (1 + 0.45 * dB)))
 
   const transcurrido = Date.now() - escenarioIniciadoEn
-  let base = 5.8
-  let ratioB1 = 0.28
-  let ratioB2 = 0.34
-  let ratioB3 = 0.38
-
-  if (modo === 'fuga_critica') {
-    base = 39 + Math.sin(fase * 0.85) * 4.5 + (Math.random() - 0.5) * 4.0
-    ratioB1 = 0.21
-    ratioB2 = 0.36
-    ratioB3 = 0.44
-  } else if (modo === 'fuga_preventiva') {
-    base = 21.5 + Math.sin(fase * 0.7) * 2.4 + (Math.random() - 0.5) * 2.2
-    ratioB1 = 0.24
-    ratioB2 = 0.35
-    ratioB3 = 0.4
-  } else if (modo === 'ruido_externo') {
-    // Pico de impacto breve en bajas frecuencias que decae rápido.
-    const decaimiento = transcurrido < 2_500 ? 1 : Math.max(0.18, 1 - (transcurrido - 2_500) / 3_500)
-    base = 6.5 + 56 * decaimiento + (Math.random() - 0.5) * 5.0
-    ratioB1 = 0.58
-    ratioB2 = 0.26
-    ratioB3 = 0.16
-  }
-
   const ts = siguienteTs()
-  const construir = (pinza: 'A' | 'B', peso: number) => {
-    const rms = redondear(Math.max(1.2, base * peso + (Math.random() - 0.5) * 1.1), 3)
-    const jitter = () => 0.92 + Math.random() * 0.16
+
+  const construir = (pinza: 'A' | 'B', prox: number) => {
+    const base = obtenerBasePinza(pinza)
+    const r1 = base.b1 / Math.max(0.1, base.rms)
+    const r2 = base.b2 / Math.max(0.1, base.rms)
+    const r3 = base.b3 / Math.max(0.1, base.rms)
+
+    let objetivo = base.rms
+    let extraB1 = 1
+    let extraB2 = 1
+    let extraB3 = 1
+
+    if (modo === 'fuga_critica') {
+      // Incremento orgánico proporcional sobre la línea base real de cada pinza (+25% a +55%).
+      const factorFuga = 1 + (0.24 + 0.3 * prox)
+      objetivo = base.rms * factorFuga + 0.35 * prox
+      extraB1 = 0.96
+      extraB2 = 1.08
+      extraB3 = 1.15
+    } else if (modo === 'fuga_preventiva') {
+      // Incremento moderado (+14% a +30%) sobre la línea base real.
+      const factorPrev = 1 + (0.12 + 0.18 * prox)
+      objetivo = base.rms * factorPrev + 0.2 * prox
+      extraB1 = 0.98
+      extraB2 = 1.05
+      extraB3 = 1.1
+    } else if (modo === 'ruido_externo') {
+      // Pulso breve de impacto (~2.5 s) en frecuencias bajas que decae rápido de vuelta a la base.
+      const decaimiento = transcurrido < 2_400 ? 1 : Math.max(0.08, 1 - (transcurrido - 2_400) / 3_200)
+      objetivo = base.rms * (1 + (1.1 + 0.8 * prox) * decaimiento)
+      extraB1 = 1.45
+      extraB2 = 0.95
+      extraB3 = 0.78
+    }
+
+    const previo = rmsActual[pinza] ?? base.rms
+    const paso = modo === 'ruido_externo' ? 0.75 : saltoInicial ? 0.32 : 0.28
+    const siguiente = previo + (objetivo - previo) * paso
+    rmsActual[pinza] = siguiente
+
+    // Deriva orgánica suave (no periódica) proporcional al nivel real de cada pinza.
+    const escala = Math.max(0.06, base.rms * (modo === 'normal' ? 0.045 : 0.065))
+    const tope = Math.max(0.15, base.rms * (modo === 'normal' ? 0.11 : 0.16))
+    derivaVib[pinza] = derivaVib[pinza] * 0.82 + (Math.random() - 0.5) * 2 * escala
+    derivaVib[pinza] = Math.max(-tope, Math.min(tope, derivaVib[pinza]))
+
+    const microRuido = (Math.random() - 0.5) * Math.max(0.08, base.rms * 0.06)
+    const rms = redondear(Math.max(0.25, siguiente + derivaVib[pinza] + microRuido), 3)
+    const jitter = () => 0.94 + Math.random() * 0.12
+    const scaleB = rms / Math.max(0.1, base.rms)
+
     return {
       ts,
       pinza,
       rms,
-      b1: redondear(rms * ratioB1 * jitter(), 3),
-      b2: redondear(rms * ratioB2 * jitter(), 3),
-      b3: redondear(rms * ratioB3 * jitter(), 3),
+      b1: redondear(Math.max(0.05, base.rms * r1 * scaleB * extraB1 * jitter()), 3),
+      b2: redondear(Math.max(0.05, base.rms * r2 * scaleB * extraB2 * jitter()), 3),
+      b3: redondear(Math.max(0.05, base.rms * r3 * scaleB * extraB3 * jitter()), 3),
       n: 15872,
       q: 'ok',
     }
   }
 
-  await inyectar('hydrosense/acq01/vibracion', construir('A', pesoA))
-  await inyectar('hydrosense/acq01/vibracion', construir('B', pesoB))
+  await inyectar('hydrosense/acq01/vibracion', construir('A', proxA))
+  await inyectar('hydrosense/acq01/vibracion', construir('B', proxB))
 }
 
 function limpiarTemporizadores() {
@@ -297,6 +338,7 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
 
   if (nuevo === 'normal') {
     sirenaSilenciada = false
+    rmsActual = { A: null, B: null }
     ultimaAccion = 'Línea en operación normal'
     await inyectar('hydrosense/pi/deteccion', {
       ts: siguienteTs(),
@@ -357,7 +399,7 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
   }
 
   await emitirPresion(true)
-  await emitirVibracionEscenario(nuevo)
+  await emitirVibracionEscenario(nuevo, true)
 
   const ahora = siguienteTs()
   // Limpia cualquier racha previa en memoria antes de inyectar la racha sostenida (0 s, +2.1 s, +4.2 s).
@@ -418,6 +460,9 @@ async function ejecutarTick() {
           posicion_estimada_m: posicionActiva,
         })
       }
+    } else if (simularPresion && Date.now() - estado.control.ultimaVibRealMs > TIMEOUT_VIB_REAL_MS) {
+      // Si los piezoeléctricos (acq01) no están conectados, mantiene una señal basal orgánica realista.
+      await emitirVibracionEscenario('normal')
     }
   } catch (error) {
     log.aviso('Error en ciclo del simulador de control', error)
@@ -440,6 +485,7 @@ export async function normalizarTrasCierreExterno() {
   generacionEscenario += 1
   limpiarTemporizadores()
   escenario = 'normal'
+  rmsActual = { A: null, B: null }
   sirenaSilenciada = false
   presionObjetivo = await calcularObjetivoPresion('normal')
   sincronizarFiltros()
@@ -489,6 +535,10 @@ export function reiniciarControlSim() {
   presionActual = PRESION_NORMAL_KPA
   presionObjetivo = PRESION_NORMAL_KPA
   derivaPresion = 0
+  rmsActual = { A: null, B: null }
+  derivaVib = { A: 0, B: 0 }
+  estado.control.ultimaVibRealMs = 0
+  estado.control.lineaBaseVib = {}
   sirenaSilenciada = false
   fase = 0
   confianzaActiva = 0.96

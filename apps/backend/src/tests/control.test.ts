@@ -37,8 +37,8 @@ describe('panel oculto /api/control (sin login)', () => {
 
     expect(body.escenario).toBe('fuga_critica')
     expect(body.posicion_m).toBe(1.25)
-    expect(body.presion_objetivo_kpa).toBeLessThan(205)
-    expect(body.presion_kpa).toBeLessThan(229)
+    expect(body.presion_objetivo_kpa).toBeCloseTo(226.0, 1)
+    expect(body.presion_kpa).toBeLessThan(230.0)
     expect(body.alertas_activas).toBe(1)
 
     const [alerta] = await consultar<{ tipo: string; severidad: string; estado: string; posicion_estimada_m: number }>(
@@ -76,8 +76,7 @@ describe('panel oculto /api/control (sin login)', () => {
 
     expect(body.escenario).toBe('fuga_preventiva')
     expect(body.alertas_activas).toBe(1)
-    expect(body.presion_objetivo_kpa).toBeGreaterThanOrEqual(205)
-    expect(body.presion_objetivo_kpa).toBeLessThan(222)
+    expect(body.presion_objetivo_kpa).toBeCloseTo(227.8, 1)
 
     const [abierta] = await consultar<{ severidad: string; posicion_estimada_m: number }>(
       "SELECT severidad, posicion_estimada_m FROM alerta WHERE estado = 'activa'",

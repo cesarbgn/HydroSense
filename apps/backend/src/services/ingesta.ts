@@ -79,9 +79,31 @@ async function procesarProceso(datos: unknown) {
 
 async function procesarVibracion(datos: unknown) {
   const mensaje = vibracionEsquema.parse(datos)
-  if (!esMensajeSimulado(datos) && estado.control.suprimirVibracion) {
-    await tocarDispositivo('acq01')
-    return
+  const simulado = esMensajeSimulado(datos)
+  if (!simulado) {
+    estado.control.ultimaVibRealMs = Date.now()
+    if (!estado.control.suprimirVibracion && mensaje.q === 'ok' && typeof mensaje.rms === 'number' && mensaje.rms > 0) {
+      const previa = estado.control.lineaBaseVib[mensaje.pinza]
+      const b1 = typeof mensaje.b1 === 'number' && mensaje.b1 >= 0 ? mensaje.b1 : mensaje.rms * 0.28
+      const b2 = typeof mensaje.b2 === 'number' && mensaje.b2 >= 0 ? mensaje.b2 : mensaje.rms * 0.34
+      const b3 = typeof mensaje.b3 === 'number' && mensaje.b3 >= 0 ? mensaje.b3 : mensaje.rms * 0.38
+      if (!previa) {
+        estado.control.lineaBaseVib[mensaje.pinza] = { rms: mensaje.rms, b1, b2, b3, muestras: 1 }
+      } else {
+        const alfa = previa.muestras < 8 ? 0.3 : 0.12
+        estado.control.lineaBaseVib[mensaje.pinza] = {
+          rms: previa.rms * (1 - alfa) + mensaje.rms * alfa,
+          b1: previa.b1 * (1 - alfa) + b1 * alfa,
+          b2: previa.b2 * (1 - alfa) + b2 * alfa,
+          b3: previa.b3 * (1 - alfa) + b3 * alfa,
+          muestras: previa.muestras + 1,
+        }
+      }
+    }
+    if (estado.control.suprimirVibracion) {
+      await tocarDispositivo('acq01')
+      return
+    }
   }
   const pinza = await pinzaPorNombre(mensaje.pinza)
   if (!pinza) throw new Error(`Pinza desconocida: ${mensaje.pinza}`)

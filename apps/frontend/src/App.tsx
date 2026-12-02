@@ -1124,7 +1124,7 @@ function trazar(serie: Punto[], desde: number, hasta: number) {
   }
   const minimo = Math.min(...validos)
   const maximo = Math.max(...validos)
-  const margen = Math.max((maximo - minimo) * 0.18, Math.abs(maximo) * 0.04, 8)
+  const margen = Math.max((maximo - minimo) * 0.25, 2.2)
   const minEje = Math.max(0, minimo - margen)
   const maxEje = maximo + margen
   const rangoT = Math.max(1_000, hasta - desde)
