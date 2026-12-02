@@ -1077,9 +1077,9 @@ function MetricCard({
 
 type Punto = { t: number; v: number | null }
 
-const PERIODOS: Record<string, number> = { "30 min": 30, "1 h": 60, "6 h": 360 }
+const PERIODOS: Record<string, number> = { "5 min": 5, "30 min": 30, "1 h": 60, "6 h": 360 }
 const MAX_PUNTOS_GRAFICA = 300
-const CHART = { izquierda: 35, derecha: 720, arriba: 30, abajo: 230 }
+const CHART = { izquierda: 48, derecha: 720, arriba: 28, abajo: 224 }
 
 function reducir(serie: Punto[]) {
   const paso = Math.ceil(serie.length / MAX_PUNTOS_GRAFICA)
@@ -1088,14 +1088,22 @@ function reducir(serie: Punto[]) {
 
 function trazar(serie: Punto[], desde: number, hasta: number) {
   const validos = serie.flatMap((p) => (p.v === null ? [] : [p.v]))
-  if (validos.length === 0) return { linea: "", area: "", ultimo: null as null | { x: number; y: number } }
+  if (validos.length === 0) {
+    return { linea: "", area: "", ultimo: null as null | { x: number; y: number }, minKpa: null as number | null, maxKpa: null as number | null }
+  }
   const minimo = Math.min(...validos)
   const maximo = Math.max(...validos)
-  const margen = Math.max((maximo - minimo) * 0.15, Math.abs(maximo) * 0.02, 0.5)
-  const x = (t: number) => CHART.izquierda + ((t - desde) / (hasta - desde)) * (CHART.derecha - CHART.izquierda)
-  const y = (v: number) => CHART.abajo - ((v - (minimo - margen)) / (maximo - minimo + 2 * margen)) * (CHART.abajo - CHART.arriba)
-  // Una lectura sin dato o un corte en los mensajes deja un hueco: la línea no inventa valores.
-  const huecoMs = Math.max(5_000, ((hasta - desde) / MAX_PUNTOS_GRAFICA) * 3)
+  const margen = Math.max((maximo - minimo) * 0.18, Math.abs(maximo) * 0.04, 8)
+  const minEje = Math.max(0, minimo - margen)
+  const maxEje = maximo + margen
+  const rangoT = Math.max(1_000, hasta - desde)
+  const x = (t: number) => {
+    const frac = Math.max(0, Math.min(1, (t - desde) / rangoT))
+    return CHART.izquierda + frac * (CHART.derecha - CHART.izquierda)
+  }
+  const y = (v: number) => CHART.abajo - ((v - minEje) / Math.max(1, maxEje - minEje)) * (CHART.abajo - CHART.arriba)
+  // Una lectura sin dato o un corte prolongado deja un hueco sin inventar valores.
+  const huecoMs = Math.max(10_000, (rangoT / MAX_PUNTOS_GRAFICA) * 4)
   const tramos: { x: number; y: number }[][] = []
   let anterior: number | null = null
   for (const p of serie) {
@@ -1107,24 +1115,48 @@ function trazar(serie: Punto[], desde: number, hasta: number) {
     tramos.at(-1)!.push({ x: x(p.t), y: y(p.v) })
     anterior = p.t
   }
-  const trazo = (tramo: { x: number; y: number }[]) => tramo.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ")
+  const trazo = (tramo: { x: number; y: number }[]) =>
+    tramo.length === 1
+      ? `M${Math.max(CHART.izquierda, tramo[0]!.x - 6).toFixed(1)} ${tramo[0]!.y.toFixed(1)} L${tramo[0]!.x.toFixed(1)} ${tramo[0]!.y.toFixed(1)}`
+      : tramo.map((q, i) => `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ")
   return {
     linea: tramos.map(trazo).join(" "),
-    area: tramos.map((t) => `${trazo(t)} L${t.at(-1)!.x.toFixed(1)} ${CHART.abajo} L${t[0]!.x.toFixed(1)} ${CHART.abajo}Z`).join(" "),
+    area: tramos
+      .filter((t) => t.length >= 2)
+      .map((t) => `${trazo(t)} L${t.at(-1)!.x.toFixed(1)} ${CHART.abajo} L${t[0]!.x.toFixed(1)} ${CHART.abajo}Z`)
+      .join(" "),
     ultimo: tramos.at(-1)?.at(-1) ?? null,
+    minKpa: minEje,
+    maxKpa: maxEje,
   }
 }
 
 function LiveChart() {
-  const [period, setPeriod] = useState("30 min")
-  const { alRecibirLectura, ahora } = useDatos()
+  const [period, setPeriod] = useState("5 min")
+  const { alRecibirLectura, lecturas, ahora } = useDatos()
   const [presion, setPresion] = useState<Punto[]>([])
+  const [desfaseMs, setDesfaseMs] = useState(0)
   const ventanaMs = PERIODOS[period]! * 60_000
+  const ultimaPresionIso = ultimaLectura(lecturas, "presion")?.fecha_hora ?? null
+
+  // Sincroniza la ventana si el reloj de la Raspberry Pi (offline) difiere del navegador.
+  useEffect(() => {
+    if (!ultimaPresionIso) return
+    const servidorMs = Date.parse(ultimaPresionIso)
+    if (!Number.isFinite(servidorMs)) return
+    const diff = servidorMs - Date.now()
+    if (Math.abs(diff) > 15_000) {
+      setDesfaseMs((prev) => (Math.abs(prev - diff) > 15_000 ? diff : prev))
+    } else if (desfaseMs !== 0 && Math.abs(diff) < 5_000) {
+      setDesfaseMs(0)
+    }
+  }, [ultimaPresionIso, desfaseMs])
 
   useEffect(() => {
     let vigente = true
-    const hasta = new Date()
-    const desde = new Date(hasta.getTime() - ventanaMs)
+    const hastaMs = Date.now() + desfaseMs + 2_000
+    const hasta = new Date(hastaMs)
+    const desde = new Date(hastaMs - ventanaMs)
     const aPuntos = (filas: Lectura[]): Punto[] => filas.map((f) => ({ t: new Date(f.fecha_hora).getTime(), v: f.valor }))
     void api.lecturas("presion", desde, hasta).then((p) => {
       if (!vigente) return
@@ -1132,25 +1164,39 @@ function LiveChart() {
     })
     const quitar = alRecibirLectura((lectura) => {
       if (lectura.tipo !== "presion") return
-      const punto = { t: new Date(lectura.fecha_hora).getTime(), v: lectura.valor }
-      setPresion((serie) => [...serie, punto])
+      const t = new Date(lectura.fecha_hora).getTime()
+      if (!Number.isFinite(t)) return
+      const diff = t - Date.now()
+      if (Math.abs(diff) > 15_000) {
+        setDesfaseMs((prev) => (Math.abs(prev - diff) > 15_000 ? diff : prev))
+      }
+      const punto = { t, v: lectura.valor }
+      setPresion((serie) => {
+        const ultimo = serie.at(-1)
+        if (ultimo && ultimo.t === punto.t && ultimo.v === punto.v) return serie
+        return [...serie.slice(-6000), punto]
+      })
     })
     return () => {
       vigente = false
       quitar()
     }
-  }, [ventanaMs, alRecibirLectura])
+  }, [ventanaMs, alRecibirLectura, desfaseMs])
 
-  const desde = ahora - ventanaMs
-  const dentro = (serie: Punto[]) => reducir(serie.filter((p) => p.t >= desde))
-  const trazoPresion = trazar(dentro(presion), desde, ahora)
+  const ultimoPuntoT = presion.at(-1)?.t ?? null
+  const hasta = Math.max(ahora + desfaseMs, ultimoPuntoT ?? 0)
+  const desde = hasta - ventanaMs
+  const dentro = (serie: Punto[]) => reducir(serie.filter((p) => p.t >= desde && p.t <= hasta + 2_000))
+  const trazoPresion = trazar(dentro(presion), desde, hasta)
+  const ejeMedioKpa =
+    trazoPresion.minKpa !== null && trazoPresion.maxKpa !== null ? (trazoPresion.minKpa + trazoPresion.maxKpa) / 2 : null
 
   return (
     <section className="panel chart-panel">
       <div className="panel__head">
         <div>
           <h2>Lecturas en tiempo real</h2>
-          <p>Transductor de presión (inicio de tubería) · Últimos {period}</p>
+          <p>Presión en línea (inicio de tubería) · Últimos {period}</p>
         </div>
         <div className="segmented">
           {Object.keys(PERIODOS).map((item) => (
@@ -1167,30 +1213,39 @@ function LiveChart() {
       <div className="legend">
         <span>
           <i className="pressure" />
-          Presión
+          Presión (bar)
         </span>
       </div>
       <div className="chart-wrap">
-        <svg
-          viewBox="0 0 740 240"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label="Gráfica de presión en tiempo real"
-        >
-          {[30, 80, 130, 180, 230].map((y) => (
-            <line
-              key={y}
-              x1="35"
-              y1={y}
-              x2="720"
-              y2={y}
-              className="grid-line"
-            />
-          ))}
-          {trazoPresion.area && <path className="chart-area" d={trazoPresion.area} />}
-          {trazoPresion.linea && <path className="line pressure-line" d={trazoPresion.linea} />}
-          {trazoPresion.ultimo && <circle cx={trazoPresion.ultimo.x} cy={trazoPresion.ultimo.y} r="5" className="point" />}
-        </svg>
+        <div className="chart-canvas">
+          {trazoPresion.maxKpa !== null && ejeMedioKpa !== null && trazoPresion.minKpa !== null && (
+            <div className="chart-yaxis" aria-hidden="true">
+              <span>{kpaABar(trazoPresion.maxKpa)}</span>
+              <span>{kpaABar(ejeMedioKpa)}</span>
+              <span>{kpaABar(trazoPresion.minKpa)}</span>
+            </div>
+          )}
+          <svg
+            viewBox="0 0 740 240"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Gráfica de presión en tiempo real"
+          >
+            {[28, 77, 126, 175, 224].map((y) => (
+              <line
+                key={y}
+                x1={CHART.izquierda}
+                y1={y}
+                x2={CHART.derecha}
+                y2={y}
+                className="grid-line"
+              />
+            ))}
+            {trazoPresion.area && <path className="chart-area" d={trazoPresion.area} />}
+            {trazoPresion.linea && <path className="line pressure-line" d={trazoPresion.linea} />}
+            {trazoPresion.ultimo && <circle cx={trazoPresion.ultimo.x} cy={trazoPresion.ultimo.y} r="5" className="point" />}
+          </svg>
+        </div>
         <div className="chart-labels">
           <span>{horaLocal(desde)}</span>
           <span>{horaLocal(desde + ventanaMs / 3)}</span>
@@ -1362,9 +1417,13 @@ function EventsPanel({ goAlerts }: { goAlerts: () => void }) {
 const COLOR_TORRETA: Record<string, string> = { rojo: "var(--red-500)", amarillo: "#f5b83d", verde: "var(--green-500)" }
 const TEXTO_TORRETA: Record<string, string> = { rojo: "Rojo · Alerta", amarillo: "Amarillo · Precaución", verde: "Verde · Normal" }
 
-function textoConfirmacion(actuador: Actuador | undefined) {
+function textoConfirmacion(actuador: Actuador | undefined, conectado: boolean, ahora: number) {
   if (!actuador?.id_accion) return "Sin cambios recientes"
-  return actuador.confirmada_en ? "Cambio aplicado" : "Aplicando cambio..."
+  if (actuador.confirmada_en) return "Confirmado"
+  const enviadaMs = actuador.fecha_hora ? Date.parse(actuador.fecha_hora) : Number.NaN
+  const edadMs = Number.isFinite(enviadaMs) ? ahora - enviadaMs : Number.POSITIVE_INFINITY
+  if (edadMs >= -5_000 && edadMs < 4_000) return "Aplicando..."
+  return conectado ? "Orden enviada" : "Sin conexión"
 }
 
 function Actuators() {
@@ -1444,7 +1503,7 @@ function Actuators() {
             <Icon name="siren" />
           </span>
           <div>
-            <small>Sirena · {textoConfirmacion(sirena)}</small>
+            <small>Sirena · {textoConfirmacion(sirena, conectados, ahora)}</small>
             <b>{sirenOn ? "Activada" : "Desactivada"}</b>
           </div>
           <button
@@ -1461,7 +1520,7 @@ function Actuators() {
             <Icon name="tower" />
           </span>
           <div>
-            <small>Torreta · {textoConfirmacion(torreta)}</small>
+            <small>Torreta · {textoConfirmacion(torreta, conectados, ahora)}</small>
             <b>{torreta?.comando ? TEXTO_TORRETA[torreta.comando] : "Apagada"}</b>
           </div>
           <span className="color-dot" style={torreta?.comando ? { background: COLOR_TORRETA[torreta.comando] } : { background: "var(--line)" }} />
@@ -2108,15 +2167,6 @@ function Thresholds({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => voi
             <p>{tuberia ? `${tuberia.material.toUpperCase()} · Ø ${tuberia.diametro_mm} mm · ${tuberia.longitud_m} m` : ""}</p>
           </div>
         </div>
-        <label>
-          <span className="range-head">
-            <span>Caudal máximo permitido</span>
-            <span>
-              <b>Sin sensor</b>
-            </span>
-          </span>
-          <input type="range" min="1" max="20" defaultValue="12" disabled />
-        </label>
         <div className="automation-row">
           <span>
             <Icon name="shield" />

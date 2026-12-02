@@ -28,7 +28,7 @@ export const procesoEsquema = z.object({
 export const ackEsquema = z.object({
   id_accion: z.number().int().positive(),
   ok: z.boolean(),
-  ts,
+  ts: z.number().int().optional(),
 })
 
 export const deteccionEsquema = z.object({

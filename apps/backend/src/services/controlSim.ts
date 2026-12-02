@@ -441,6 +441,7 @@ export function iniciarSimuladorControl() {
   activo = true
   sincronizarFiltros()
   if (intervaloTick) return
+  void ejecutarTick()
   intervaloTick = setInterval(() => {
     void ejecutarTick()
   }, TICK_MS)

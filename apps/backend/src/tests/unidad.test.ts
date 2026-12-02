@@ -126,7 +126,7 @@ describe('respaldo RMS', () => {
 })
 
 describe('plantilla de correo de alerta', () => {
-  it('incluye logo CID, barra de localización, severidad y escapa HTML peligroso', () => {
+  it('incluye logo CID, ubicación, severidad y escapa HTML peligroso', () => {
     const correo = construirCorreoAlerta({
       codigo: 'ALT-07',
       tipo: 'fuga',
@@ -147,9 +147,8 @@ describe('plantilla de correo de alerta', () => {
       dashboardUrl: 'http://localhost:8443/dashboard',
     })
     expect(correo.subject).toContain('ALT-07')
-    expect(correo.subject).toContain('ALTA')
+    expect(correo.html).toContain('Severidad alta')
     expect(correo.html).toContain(`cid:${CID_LOGO_CORREO}`)
-    expect(correo.html).toContain('Localización estimada en el tramo')
     expect(correo.html).toContain('1.85 m')
     expect(correo.html).toContain('96%')
     expect(correo.html).not.toContain('<script>')
@@ -157,7 +156,7 @@ describe('plantilla de correo de alerta', () => {
     expect(correo.text).toContain('ALT-07')
   })
 
-  it('genera correo de prueba con estado operativo sin barra de fuga', () => {
+  it('genera correo de prueba limpio sin sección de fuga', () => {
     const correo = construirCorreoAlerta({
       esPrueba: true,
       codigo: 'TEST-MAIL',
@@ -173,12 +172,12 @@ describe('plantilla de correo de alerta', () => {
       destinatarioRol: 'mantenimiento',
       dashboardUrl: 'http://localhost:8443/dashboard',
     })
-    expect(correo.subject).toContain('Prueba')
-    expect(correo.html).toContain('PRUEBA EXITOSA')
-    expect(correo.html).not.toContain('Localización estimada en el tramo')
+    expect(correo.subject).toContain('TEST-MAIL')
+    expect(correo.html).toContain('Verificación de canal')
+    expect(correo.html).not.toContain('Ubicación')
   })
 
-  it('genera correo verde de resolución con comentario escapado, duración y estado de actuadores', () => {
+  it('genera correo de resolución con comentario escapado, duración y estado de actuadores', () => {
     const correo = construirCorreoCierre({
       codigo: 'ALT-01',
       tipo: 'fuga',
@@ -201,11 +200,12 @@ describe('plantilla de correo de alerta', () => {
       destinatarioRol: 'gerencia',
       dashboardUrl: 'http://localhost:8443/dashboard',
     })
-    expect(correo.subject).toContain('ALT-01 resuelta por José Ramírez')
+    expect(correo.subject).toContain('ALT-01')
+    expect(correo.subject).toContain('José Ramírez')
     expect(correo.html).toContain(`cid:${CID_LOGO_CORREO}`)
-    expect(correo.html).toContain('ALERTA RESUELTA')
+    expect(correo.html).toContain('Alerta resuelta')
     expect(correo.html).toContain('2 min 15 s')
-    expect(correo.html).toContain('Torreta regresada a verde')
+    expect(correo.html).toContain('Torreta verde y sirena apagada')
     expect(correo.html).toContain('&lt;T&gt;')
     expect(correo.text).toContain('Se reparó la unión <T>')
   })

@@ -146,7 +146,8 @@ async function procesarEstado(clave: string, carga: string, retenido: boolean) {
 
 async function procesarAck(datos: unknown) {
   const mensaje = ackEsquema.parse(datos)
-  await confirmarAccion(mensaje.id_accion, mensaje.ok, mensaje.ts)
+  const tsValido = typeof mensaje.ts === 'number' && mensaje.ts >= Date.UTC(2020, 0, 1) ? mensaje.ts : Date.now()
+  await confirmarAccion(mensaje.id_accion, mensaje.ok, tsValido)
   await tocarDispositivo('act01')
 }
 

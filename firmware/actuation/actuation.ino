@@ -114,13 +114,13 @@ static long jsonInt(const String& json, const char* clave) {
 
 static void publicarAck(long idAccion, bool ok) {
   if (idAccion <= 0 || !mqtt.connected()) return;
-  if (!timeOk()) {
-    Serial.println("HSACT aviso: sin reloj sincronizado, ACK omitido hasta recibir hydrosense/tiempo");
-    return;
-  }
   char b[120];
-  snprintf(b, sizeof(b), "{\"id_accion\":%ld,\"ok\":%s,\"ts\":%llu}",
-           idAccion, ok ? "true" : "false", (unsigned long long)nowMs());
+  if (timeOk()) {
+    snprintf(b, sizeof(b), "{\"id_accion\":%ld,\"ok\":%s,\"ts\":%llu}",
+             idAccion, ok ? "true" : "false", (unsigned long long)nowMs());
+  } else {
+    snprintf(b, sizeof(b), "{\"id_accion\":%ld,\"ok\":%s}", idAccion, ok ? "true" : "false");
+  }
   mqtt.publish(T_ACK, b);
   Serial.printf("HSACT ack -> %s\n", b);
 }

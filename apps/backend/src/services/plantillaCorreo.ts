@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const RUTA_LOGO_CORREO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/hydrosense-logo-dark.png')
+export const RUTA_LOGO_CORREO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/hydrosense-logo-light.png')
 export const CID_LOGO_CORREO = 'hydrosense-logo'
 
 export interface DatosCorreoAlerta {
@@ -27,72 +27,25 @@ export interface DatosCorreoAlerta {
   dashboardUrl: string
 }
 
-interface EstiloSeveridad {
-  etiqueta: string
-  pillTexto: string
-  acento: string
-  fondoSuave: string
-  bordeSuave: string
-  pillFondo: string
-  pillBorde: string
-  icono: string
-}
-
-const ESTILOS: Record<DatosCorreoAlerta['severidad'], EstiloSeveridad> = {
-  alta: {
-    etiqueta: 'SEVERIDAD ALTA · ACCIÓN INMEDIATA',
-    pillTexto: 'ALERTA CRÍTICA',
-    acento: '#dc2626',
-    fondoSuave: '#fff1f2',
-    bordeSuave: '#fecdd3',
-    pillFondo: 'rgba(233, 77, 92, 0.20)',
-    pillBorde: '#f87171',
-    icono: '🚨',
-  },
-  media: {
-    etiqueta: 'SEVERIDAD MEDIA · REVISIÓN PRIORITARIA',
-    pillTexto: 'ALERTA ACTIVA',
-    acento: '#d97706',
-    fondoSuave: '#fffbeb',
-    bordeSuave: '#fde68a',
-    pillFondo: 'rgba(238, 154, 44, 0.22)',
-    pillBorde: '#fbbf24',
-    icono: '⚠️',
-  },
-  baja: {
-    etiqueta: 'SEVERIDAD BAJA · SEGUIMIENTO',
-    pillTexto: 'AVISO ACTIVO',
-    acento: '#0284c7',
-    fondoSuave: '#f0f9ff',
-    bordeSuave: '#bae6fd',
-    pillFondo: 'rgba(17, 226, 235, 0.18)',
-    pillBorde: '#38bdf8',
-    icono: 'ℹ️',
-  },
-  info: {
-    etiqueta: 'VERIFICACIÓN MANUAL · ACTUADOR DE CORREO',
-    pillTexto: 'PRUEBA EXITOSA',
-    acento: '#0f9d6e',
-    fondoSuave: '#ecfdf5',
-    bordeSuave: '#a7f3d0',
-    pillFondo: 'rgba(26, 170, 117, 0.22)',
-    pillBorde: '#34d399',
-    icono: '✅',
-  },
+const ESTILO_SEVERIDAD: Record<DatosCorreoAlerta['severidad'], { etiqueta: string; color: string }> = {
+  alta: { etiqueta: 'Severidad alta', color: '#dc2626' },
+  media: { etiqueta: 'Severidad media', color: '#b45309' },
+  baja: { etiqueta: 'Severidad baja', color: '#0369a1' },
+  info: { etiqueta: 'Verificación de canal', color: '#15803d' },
 }
 
 const TITULOS: Record<string, string> = {
-  fuga: 'Posible fuga detectada en la línea',
-  presion_baja: 'Presión baja sostenida en la línea',
+  fuga: 'Posible fuga detectada',
+  presion_baja: 'Presión por debajo del umbral',
   consumo_excesivo: 'Consumo excesivo detectado',
-  prueba: 'Actuador de alertas por correo operativo',
+  prueba: 'Correo de prueba operativo',
 }
 
 const NOMBRE_TIPO: Record<string, string> = {
   fuga: 'Fuga acústica',
   presion_baja: 'Presión baja',
   consumo_excesivo: 'Consumo excesivo',
-  prueba: 'Prueba manual',
+  prueba: 'Verificación manual',
 }
 
 const NOMBRE_ROL: Record<string, string> = {
@@ -124,297 +77,98 @@ function formatearFecha(iso: string): string {
   }).format(fecha)
 }
 
-function bloqueLocalizacion(posicionM: number, longitudM: number, acento: string): string {
-  const pct = Math.max(4, Math.min(96, Math.round((posicionM / longitudM) * 100)))
-  const restante = 100 - pct
-  return `
-    <tr>
-      <td style="padding: 0 28px 20px 28px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
-          <tr>
-            <td style="padding:14px 16px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:#475569;text-transform:uppercase;">
-                    Localización estimada en el tramo
-                  </td>
-                  <td align="right" style="font-size:13px;font-weight:700;color:${acento};">
-                    ~${posicionM.toFixed(2)} m de ${longitudM.toFixed(1)} m
-                  </td>
-                </tr>
-              </table>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;">
-                <tr>
-                  <td width="${pct}%" style="height:10px;background:linear-gradient(90deg,#081b3a,#00c8d7);border-radius:99px 0 0 99px;font-size:0;line-height:0;">&nbsp;</td>
-                  <td width="16" align="center" style="padding:0;">
-                    <div style="width:14px;height:14px;border-radius:50%;background:${acento};border:3px solid #ffffff;box-shadow:0 0 0 2px ${acento};margin:-2px auto;"></div>
-                  </td>
-                  <td width="${restante}%" style="height:10px;background:#dce4ee;border-radius:0 99px 99px 0;font-size:0;line-height:0;">&nbsp;</td>
-                </tr>
-              </table>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px;">
-                <tr>
-                  <td style="font-size:11px;color:#64748b;">0.0 m (Entrada)</td>
-                  <td align="center" style="font-size:11px;font-weight:600;color:${acento};">Punto estimado (${posicionM.toFixed(2)} m)</td>
-                  <td align="right" style="font-size:11px;color:#64748b;">${longitudM.toFixed(1)} m (Salida)</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>`
-}
-
-function tarjetaMetrica(etiqueta: string, valor: string, subtexto: string, colorValor = '#0f172a'): string {
-  return `
-    <td width="50%" valign="top" style="padding:5px;">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e5eaf0;border-radius:10px;">
-        <tr>
-          <td style="padding:12px 14px;">
-            <div style="font-size:11px;font-weight:600;color:#68768d;text-transform:uppercase;letter-spacing:0.4px;">${escapar(etiqueta)}</div>
-            <div style="margin-top:5px;font-size:16px;font-weight:700;color:${colorValor};line-height:1.25;">${escapar(valor)}</div>
-            <div style="margin-top:3px;font-size:11px;color:#64748b;">${escapar(subtexto)}</div>
-          </td>
-        </tr>
-      </table>
-    </td>`
-}
-
-function accionesRecomendadas(tipo: string): string[] {
-  if (tipo === 'prueba') {
-    return [
-      'Confirmar que este correo se visualiza correctamente en Mailpit o en tu cliente de correo.',
-      'Mantener el actuador de correo activado en el panel de Actuadores para recibir avisos automáticos.',
-      'Verificar en la sección Equipo que todos los responsables tengan su correo actualizado.',
-    ]
-  }
-  if (tipo === 'presion_baja') {
-    return [
-      'Inspeccionar la presión en el manómetro y verificar el estado de la bomba y las conexiones.',
-      'Revisar el tramo monitoreado en busca de pérdida de carga o fuga silenciosa.',
-      'Marcar la alerta como "En atención" desde el dashboard de HydroSense al iniciar la revisión.',
-    ]
-  }
-  return [
-    'Acudir al punto estimado en la tubería para confirmar visualmente la fuga.',
-    'Detener la bomba o cortar el suministro manual para evitar pérdida de agua.',
-    'Registrar la atención y el diagnóstico en el dashboard de HydroSense para mantener la bitácora.',
-  ]
-}
-
-export function construirCorreoAlerta(datos: DatosCorreoAlerta): { subject: string; html: string; text: string } {
-  const estilo = ESTILOS[datos.severidad]
-  const titulo = TITULOS[datos.tipo] ?? `Alerta de ${datos.tipo}`
-  const tipoLegible = NOMBRE_TIPO[datos.tipo] ?? datos.tipo
-  const fechaFormateada = formatearFecha(datos.detectadaEn)
-  const rolLegible = NOMBRE_ROL[datos.destinatarioRol] ?? datos.destinatarioRol
-  const tuberiaTexto = datos.tuberia ?? 'Lazo principal'
-  const tuberiaSub = [
-    datos.materialTuberia ? datos.materialTuberia.toUpperCase() : null,
-    datos.diametroMm ? `${datos.diametroMm} mm` : null,
-    datos.longitudM ? `${datos.longitudM} m` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ') || 'Tubería monitoreada'
-
-  const metricaTitulo =
-    datos.esPrueba
-      ? 'Estado del canal'
-      : datos.confianza !== null && datos.confianza !== undefined
-        ? 'Confianza IA'
-        : datos.presionKpa !== null && datos.presionKpa !== undefined
-          ? 'Presión medida'
-          : 'Tipo de evento'
-
-  const metricaValor =
-    datos.esPrueba
-      ? 'En línea (SMTP)'
-      : datos.confianza !== null && datos.confianza !== undefined
-        ? `${Math.round(datos.confianza * 100)}%`
-        : datos.presionKpa !== null && datos.presionKpa !== undefined
-          ? `${datos.presionKpa.toFixed(1)} kPa`
-          : tipoLegible
-
-  const metricaSub =
-    datos.esPrueba
-      ? 'Entrega confirmada'
-      : datos.confianza !== null && datos.confianza !== undefined
-        ? 'Detección acústica sostenida'
-        : datos.presionKpa !== null && datos.presionKpa !== undefined
-          ? `${(datos.presionKpa / 100).toFixed(2)} bar${datos.umbralPresionKpa ? ` · Umbral ${datos.umbralPresionKpa} kPa` : ''}`
-          : `Severidad ${datos.severidad}`
-
-  const puntoValor = datos.pinza ? `Pinza ${datos.pinza}` : datos.esPrueba ? 'Panel de Actuadores' : 'Red de sensores'
-  const puntoSub =
-    datos.posicionEstimadaM !== null && datos.posicionEstimadaM !== undefined
-      ? `Fuga estimada a ~${datos.posicionEstimadaM.toFixed(2)} m`
-      : datos.esPrueba
-        ? 'Disparo manual verificado'
-        : 'Monitoreo continuo 1 Hz'
-
-  const estadoRespuesta = datos.esPrueba
-    ? 'Actuador de correo verificado manualmente · Sin activar sirena ni torreta'
-    : datos.actuadoresAuto
-      ? 'Torreta roja activada · Sirena encendida · Aviso por correo enviado'
-      : 'Aviso por correo enviado · Actuadores físicos en modo manual'
-
-  const pasos = accionesRecomendadas(datos.tipo)
-  const pasosHtml = pasos
+function filasDetalle(filas: Array<[string, string]>): string {
+  return filas
     .map(
-      (paso, idx) => `
-        <tr>
-          <td width="26" valign="top" style="padding:4px 0;">
-            <div style="width:20px;height:20px;border-radius:50%;background:#081b3a;color:#11E2EB;font-size:11px;font-weight:700;text-align:center;line-height:20px;">${idx + 1}</div>
-          </td>
-          <td valign="top" style="padding:4px 0 6px 8px;font-size:13px;line-height:1.45;color:#334155;">
-            ${escapar(paso)}
-          </td>
-        </tr>`,
+      ([clave, valor], idx) => `
+      <tr>
+        <td style="padding:10px 0;${idx === 0 ? 'border-top:1px solid #e5eaf0;' : ''}border-bottom:1px solid #e5eaf0;font-size:13px;color:#64748b;width:36%;vertical-align:top;">
+          ${escapar(clave)}
+        </td>
+        <td align="right" style="padding:10px 0 10px 12px;${idx === 0 ? 'border-top:1px solid #e5eaf0;' : ''}border-bottom:1px solid #e5eaf0;font-size:13px;font-weight:600;color:#0f172a;vertical-align:top;">
+          ${escapar(valor)}
+        </td>
+      </tr>`,
     )
     .join('')
+}
 
-  const tieneLocalizacion =
-    !datos.esPrueba &&
-    datos.posicionEstimadaM !== null &&
-    datos.posicionEstimadaM !== undefined &&
-    datos.longitudM !== null &&
-    datos.longitudM !== undefined &&
-    datos.longitudM > 0
-
-  const subject = datos.esPrueba
-    ? `${estilo.icono} [HydroSense] Prueba de actuador de correo (${datos.codigo})`
-    : `${estilo.icono} [HydroSense] ${datos.codigo} · ${tipoLegible} (Severidad ${datos.severidad.toUpperCase()})`
-
-  const html = `<!DOCTYPE html>
+function envoltorioHtml(opciones: {
+  subject: string
+  preheader: string
+  colorBarra: string
+  codigo: string
+  etiquetaEstado: string
+  colorEstado: string
+  titulo: string
+  resumen: string
+  bloqueExtra?: string
+  filas: Array<[string, string]>
+  textoBoton: string
+  dashboardUrl: string
+  destinatarioNombre: string
+  destinatarioCorreo: string
+  destinatarioRol: string
+}): string {
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapar(subject)}</title>
+  <title>${escapar(opciones.subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#eef3f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17243d;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    ${escapar(datos.detalle)}
-  </div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef3f8;padding:24px 12px;">
+<body style="margin:0;padding:0;background-color:#f4f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17243d;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapar(opciones.preheader)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f4f7fa;padding:28px 14px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dbe4ee;box-shadow:0 12px 32px rgba(6,20,46,0.10);">
-          <!-- HEADER INSTITUCIONAL -->
+        <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background-color:#ffffff;border:1px solid #e2e8f0;border-top:3px solid ${opciones.colorBarra};border-radius:8px;overflow:hidden;">
+          <!-- Cabecera limpia -->
           <tr>
-            <td style="background:linear-gradient(135deg,#06142e 0%,#0d2a55 100%);padding:22px 28px;border-bottom:3px solid #11E2EB;">
+            <td style="padding:20px 28px 16px 28px;border-bottom:1px solid #eef2f6;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td valign="middle">
-                    <img src="cid:${CID_LOGO_CORREO}" alt="HydroSense" width="190" height="36" style="display:block;border:0;outline:none;text-decoration:none;height:36px;width:auto;" />
+                    <img src="cid:${CID_LOGO_CORREO}" alt="HydroSense" height="26" style="display:block;border:0;height:26px;width:auto;" />
                   </td>
-                  <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:6px 12px;border-radius:999px;background:${estilo.pillFondo};border:1px solid ${estilo.pillBorde};color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.6px;">
-                      ● ${escapar(estilo.pillTexto)}
-                    </span>
+                  <td align="right" valign="middle" style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;font-weight:600;color:#64748b;">
+                    ${escapar(opciones.codigo)}
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
 
-          <!-- BANNER DE ALERTA -->
+          <!-- Contenido principal -->
           <tr>
-            <td style="padding:24px 28px 18px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${estilo.fondoSuave};border:1px solid ${estilo.bordeSuave};border-left:5px solid ${estilo.acento};border-radius:12px;">
-                <tr>
-                  <td style="padding:18px 20px;">
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                      <tr>
-                        <td style="font-size:11px;font-weight:700;letter-spacing:0.7px;color:${estilo.acento};text-transform:uppercase;">
-                          ${estilo.icono} ${escapar(estilo.etiqueta)}
-                        </td>
-                        <td align="right">
-                          <span style="display:inline-block;padding:3px 9px;border-radius:6px;background:#ffffff;border:1px solid ${estilo.bordeSuave};font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;font-weight:700;color:#081b3a;">
-                            ${escapar(datos.codigo)}
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-                    <h1 style="margin:10px 0 6px 0;font-size:22px;line-height:1.25;font-weight:700;color:#081b3a;">
-                      ${escapar(titulo)}
-                    </h1>
-                    <p style="margin:0;font-size:14px;line-height:1.55;color:#334155;">
-                      Hola <strong>${escapar(datos.destinatarioNombre)}</strong>: ${escapar(datos.detalle)}
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          ${tieneLocalizacion ? bloqueLocalizacion(datos.posicionEstimadaM!, datos.longitudM!, estilo.acento) : ''}
-
-          <!-- TARJETAS DE TELEMETRÍA -->
-          <tr>
-            <td style="padding:0 23px 16px 23px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  ${tarjetaMetrica('Tubería / Tramo', tuberiaTexto, tuberiaSub)}
-                  ${tarjetaMetrica('Origen', puntoValor, puntoSub)}
-                </tr>
-                <tr>
-                  ${tarjetaMetrica(metricaTitulo, metricaValor, metricaSub, estilo.acento)}
-                  ${tarjetaMetrica('Fecha y hora', fechaFormateada, 'Hora local (México -06:00)')}
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- RESPUESTA DE ACTUADORES -->
-          <tr>
-            <td style="padding:0 28px 20px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#06142e;border-radius:10px;">
-                <tr>
-                  <td style="padding:12px 16px;">
-                    <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#11E2EB;text-transform:uppercase;">
-                      Respuesta automática del sistema
-                    </div>
-                    <div style="margin-top:4px;font-size:13px;color:#e2edf8;line-height:1.45;">
-                      ${escapar(estadoRespuesta)}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- ACCIONES RECOMENDADAS -->
-          <tr>
-            <td style="padding:0 28px 22px 28px;">
-              <div style="font-size:12px;font-weight:700;letter-spacing:0.5px;color:#081b3a;text-transform:uppercase;margin-bottom:8px;">
-                Acciones recomendadas
+            <td style="padding:24px 28px 26px 28px;">
+              <div style="font-size:12px;font-weight:600;color:${opciones.colorEstado};margin-bottom:6px;">
+                ${escapar(opciones.etiquetaEstado)}
               </div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                ${pasosHtml}
-              </table>
-            </td>
-          </tr>
+              <h1 style="margin:0 0 10px 0;font-size:20px;line-height:1.3;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">
+                ${escapar(opciones.titulo)}
+              </h1>
+              <p style="margin:0 0 22px 0;font-size:14px;line-height:1.55;color:#475569;">
+                ${escapar(opciones.resumen)}
+              </p>
 
-          <!-- BOTÓN CTA -->
-          <tr>
-            <td align="center" style="padding:0 28px 28px 28px;">
-              <a href="${escapar(datos.dashboardUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;background-color:#081b3a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;border-radius:10px;border:2px solid #11E2EB;">
-                Abrir Dashboard de HydroSense &rarr;
+              ${opciones.bloqueExtra ?? ''}
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-bottom:24px;">
+                ${filasDetalle(opciones.filas)}
+              </table>
+
+              <a href="${escapar(opciones.dashboardUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 18px;background-color:#0d2a55;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;border-radius:6px;">
+                ${escapar(opciones.textoBoton)}
               </a>
             </td>
           </tr>
 
-          <!-- PIE DE CORREO -->
+          <!-- Pie discreto -->
           <tr>
-            <td style="background:#f8fafc;border-top:1px solid #e5eaf0;padding:16px 28px;">
-              <p style="margin:0 0 4px 0;font-size:12px;color:#475569;">
-                Enviado a <strong>${escapar(datos.destinatarioNombre)}</strong> (${escapar(datos.destinatarioCorreo)}) &middot; Rol: ${escapar(rolLegible)}
-              </p>
-              <p style="margin:0;font-size:11px;color:#8594a7;">
-                HydroSense &middot; Sistema IoT de Detección de Fugas &middot; Notificación generada por el actuador de alertas por correo.
-              </p>
+            <td style="background-color:#f8fafc;border-top:1px solid #eef2f6;padding:14px 28px;font-size:11.5px;line-height:1.5;color:#64748b;">
+              Enviado a ${escapar(opciones.destinatarioNombre)} (${escapar(opciones.destinatarioCorreo)}) &middot; ${escapar(opciones.destinatarioRol)}<br />
+              HydroSense &middot; Notificación automática del sistema de monitoreo
             </td>
           </tr>
         </table>
@@ -423,25 +177,87 @@ export function construirCorreoAlerta(datos: DatosCorreoAlerta): { subject: stri
   </table>
 </body>
 </html>`
+}
+
+export function construirCorreoAlerta(datos: DatosCorreoAlerta): { subject: string; html: string; text: string } {
+  const estilo = ESTILO_SEVERIDAD[datos.severidad]
+  const titulo = TITULOS[datos.tipo] ?? `Alerta de ${datos.tipo}`
+  const tipoLegible = NOMBRE_TIPO[datos.tipo] ?? datos.tipo
+  const fechaFormateada = formatearFecha(datos.detectadaEn)
+  const rolLegible = NOMBRE_ROL[datos.destinatarioRol] ?? datos.destinatarioRol
+  const tuberiaTexto = datos.tuberia ?? 'Lazo principal'
+  const tuberiaMeta = [
+    datos.materialTuberia ? datos.materialTuberia.toUpperCase() : null,
+    datos.diametroMm ? `${datos.diametroMm} mm` : null,
+    datos.longitudM ? `${datos.longitudM} m` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const tuberiaLinea = tuberiaMeta ? `${tuberiaTexto} (${tuberiaMeta})` : tuberiaTexto
+
+  const ubicacion = [
+    datos.pinza ? `Pinza ${datos.pinza}` : null,
+    datos.posicionEstimadaM !== null && datos.posicionEstimadaM !== undefined ? `~${datos.posicionEstimadaM.toFixed(2)} m` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const actuadoresTexto = datos.esPrueba
+    ? 'Solo correo (sin activar sirena ni torreta)'
+    : !datos.actuadoresAuto
+      ? 'Modo manual'
+      : datos.severidad === 'media'
+        ? 'Torreta ámbar activada (sin sirena)'
+        : 'Torreta roja y sirena activadas'
+
+  const filas: Array<[string, string]> = [
+    ['Tubería', tuberiaLinea],
+    ...(ubicacion ? ([['Ubicación', ubicacion]] as Array<[string, string]>) : []),
+    ...(datos.confianza !== null && datos.confianza !== undefined
+      ? ([['Confianza del modelo', `${Math.round(datos.confianza * 100)}%`]] as Array<[string, string]>)
+      : []),
+    ...(datos.presionKpa !== null && datos.presionKpa !== undefined
+      ? ([
+          [
+            'Presión registrada',
+            `${(datos.presionKpa / 100).toFixed(2)} bar (${datos.presionKpa.toFixed(1)} kPa)`,
+          ],
+        ] as Array<[string, string]>)
+      : []),
+    ['Actuadores', actuadoresTexto],
+    ['Fecha y hora', fechaFormateada],
+  ]
+
+  const subject = datos.esPrueba
+    ? `[HydroSense] Verificación de correo (${datos.codigo})`
+    : `[HydroSense] ${datos.codigo} · ${tipoLegible} en ${tuberiaTexto}`
+
+  const html = envoltorioHtml({
+    subject,
+    preheader: datos.detalle,
+    colorBarra: estilo.color,
+    codigo: datos.codigo,
+    etiquetaEstado: estilo.etiqueta,
+    colorEstado: estilo.color,
+    titulo,
+    resumen: datos.detalle,
+    filas,
+    textoBoton: datos.esPrueba ? 'Abrir panel de HydroSense' : 'Revisar alerta en el panel',
+    dashboardUrl: datos.dashboardUrl,
+    destinatarioNombre: datos.destinatarioNombre,
+    destinatarioCorreo: datos.destinatarioCorreo,
+    destinatarioRol: rolLegible,
+  })
 
   const text = [
-    `HYDROSENSE — ${estilo.pillTexto} (${datos.codigo})`,
-    `${titulo}`,
+    `HydroSense — ${datos.codigo} (${estilo.etiqueta})`,
+    titulo,
     '',
-    `Hola ${datos.destinatarioNombre}:`,
     datos.detalle,
     '',
-    `Tipo: ${tipoLegible} | Severidad: ${datos.severidad}`,
-    `Tubería: ${tuberiaTexto} (${tuberiaSub})`,
-    `Origen: ${puntoValor}${datos.posicionEstimadaM !== null && datos.posicionEstimadaM !== undefined ? ` (~${datos.posicionEstimadaM.toFixed(2)} m)` : ''}`,
-    `${metricaTitulo}: ${metricaValor}`,
-    `Fecha y hora: ${fechaFormateada} (México -06:00)`,
-    `Respuesta del sistema: ${estadoRespuesta}`,
+    ...filas.map(([k, v]) => `${k}: ${v}`),
     '',
-    'Acciones recomendadas:',
-    ...pasos.map((p, i) => `  ${i + 1}. ${p}`),
-    '',
-    `Dashboard: ${datos.dashboardUrl}`,
+    `Panel: ${datos.dashboardUrl}`,
   ].join('\n')
 
   return { subject, html, text }
@@ -485,216 +301,82 @@ function formatearDuracion(inicioIso: string, finIso: string): string {
 
 export function construirCorreoCierre(datos: DatosCorreoCierre): { subject: string; html: string; text: string } {
   const esResuelta = datos.estadoFinal === 'resuelta'
-  const acento = esResuelta ? '#0f9d6e' : '#0d9488'
-  const fondoSuave = esResuelta ? '#ecfdf5' : '#f0fdfa'
-  const bordeSuave = esResuelta ? '#a7f3d0' : '#99f6e4'
-  const pillTexto = esResuelta ? 'ALERTA RESUELTA' : 'FALSA ALARMA'
-  const etiquetaEstado = esResuelta
-    ? '✅ INCIDENCIA RESUELTA · OPERACIÓN NORMALIZADA'
-    : '✅ INCIDENCIA DESCARTADA · FALSA ALARMA'
+  const colorEstado = '#15803d'
+  const etiquetaEstado = esResuelta ? 'Alerta resuelta' : 'Cerrada como falsa alarma'
   const tipoLegible = NOMBRE_TIPO[datos.tipo] ?? datos.tipo
   const rolDest = NOMBRE_ROL[datos.destinatarioRol] ?? datos.destinatarioRol
   const rolAtendio = NOMBRE_ROL[datos.rolCierre] ?? datos.rolCierre
   const tuberiaTexto = datos.tuberia ?? 'Lazo principal'
-  const tuberiaSub =
-    [
-      datos.materialTuberia ? datos.materialTuberia.toUpperCase() : null,
-      datos.diametroMm ? `${datos.diametroMm} mm` : null,
-      datos.longitudM ? `${datos.longitudM} m` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || 'Tubería monitoreada'
 
-  const eventoSub = [
+  const ubicacion = [
     datos.pinza ? `Pinza ${datos.pinza}` : null,
     datos.posicionEstimadaM !== null && datos.posicionEstimadaM !== undefined ? `~${datos.posicionEstimadaM.toFixed(2)} m` : null,
   ]
     .filter(Boolean)
-    .join(' · ') || 'Monitoreo continuo'
+    .join(' · ')
 
   const duracion = formatearDuracion(datos.detectadaEn, datos.cerradaEn)
   const fechaCierre = formatearFecha(datos.cerradaEn)
-  const fechaInicio = formatearFecha(datos.detectadaEn)
 
   const estadoSistema = datos.actuadoresRestablecidos
-    ? 'Torreta regresada a verde · Sirena apagada · Operación normalizada'
+    ? 'Torreta verde y sirena apagada'
     : datos.alertasAbiertas > 0
-      ? `Torreta y sirena continúan activas · Quedan ${datos.alertasAbiertas} alerta(s) pendiente(s)`
-      : 'Cierre registrado en bitácora · Actuadores físicos en modo manual'
+      ? `Activos (${datos.alertasAbiertas} alerta(s) aún abierta(s))`
+      : 'Sin cambios automáticos'
 
-  const titulo = esResuelta
-    ? `Alerta ${datos.codigo} resuelta por ${datos.cerradaPor}`
-    : `Alerta ${datos.codigo} cerrada como falsa alarma`
-
+  const titulo = esResuelta ? `Alerta ${datos.codigo} resuelta` : `Alerta ${datos.codigo} descartada`
   const resumen = esResuelta
-    ? `${datos.cerradaPor} confirmó la atención y resolvió la alerta de ${tipoLegible.toLowerCase()} en ${tuberiaTexto}.`
-    : `${datos.cerradaPor} revisó el evento y descartó la alerta de ${tipoLegible.toLowerCase()} en ${tuberiaTexto} como falsa alarma.`
+    ? `${datos.cerradaPor} confirmó la atención de la alerta de ${tipoLegible.toLowerCase()} en ${tuberiaTexto}.`
+    : `${datos.cerradaPor} cerró el evento de ${tipoLegible.toLowerCase()} en ${tuberiaTexto} como falsa alarma.`
 
   const subject = esResuelta
-    ? `✅ [HydroSense] ${datos.codigo} resuelta por ${datos.cerradaPor}`
-    : `✅ [HydroSense] ${datos.codigo} cerrada como falsa alarma por ${datos.cerradaPor}`
+    ? `[HydroSense] ${datos.codigo} · Resuelta por ${datos.cerradaPor}`
+    : `[HydroSense] ${datos.codigo} · Cerrada como falsa alarma`
 
   const comentarioHtml = datos.comentario
-    ? `
-      <tr>
-        <td style="padding:0 28px 18px 28px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #081b3a;border-radius:10px;">
-            <tr>
-              <td style="padding:12px 16px;">
-                <div style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:#475569;text-transform:uppercase;">
-                  Nota de cierre (${escapar(datos.cerradaPor)})
-                </div>
-                <p style="margin:6px 0 0 0;font-size:13px;line-height:1.5;color:#1e293b;">
-                  &ldquo;${escapar(datos.comentario)}&rdquo;
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>`
+    ? `<div style="margin:0 0 20px 0;padding:10px 14px;background-color:#f8fafc;border-left:3px solid #cbd5e1;font-size:13px;line-height:1.5;color:#334155;">
+         ${escapar(datos.comentario)}
+         <div style="margin-top:4px;font-size:11.5px;color:#64748b;">— ${escapar(datos.cerradaPor)}</div>
+       </div>`
     : ''
 
-  const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapar(subject)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#eef3f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17243d;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    ${escapar(resumen)}
-  </div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef3f8;padding:24px 12px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dbe4ee;box-shadow:0 12px 32px rgba(6,20,46,0.10);">
-          <!-- HEADER INSTITUCIONAL -->
-          <tr>
-            <td style="background:linear-gradient(135deg,#06142e 0%,#0d2a55 100%);padding:22px 28px;border-bottom:3px solid #11E2EB;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td valign="middle">
-                    <img src="cid:${CID_LOGO_CORREO}" alt="HydroSense" width="190" height="36" style="display:block;border:0;outline:none;text-decoration:none;height:36px;width:auto;" />
-                  </td>
-                  <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(26,170,117,0.22);border:1px solid #34d399;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.6px;">
-                      ● ${escapar(pillTexto)}
-                    </span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
+  const filas: Array<[string, string]> = [
+    ['Tubería', tuberiaTexto],
+    ['Evento', ubicacion ? `${tipoLegible} · ${ubicacion}` : tipoLegible],
+    ['Atendida por', `${datos.cerradaPor} (${rolAtendio})`],
+    ['Duración', duracion],
+    ['Fecha de cierre', fechaCierre],
+    ['Actuadores', estadoSistema],
+  ]
 
-          <!-- BANNER VERDE DE RESOLUCIÓN -->
-          <tr>
-            <td style="padding:24px 28px 18px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${fondoSuave};border:1px solid ${bordeSuave};border-left:5px solid ${acento};border-radius:12px;">
-                <tr>
-                  <td style="padding:18px 20px;">
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                      <tr>
-                        <td style="font-size:11px;font-weight:700;letter-spacing:0.7px;color:${acento};text-transform:uppercase;">
-                          ${escapar(etiquetaEstado)}
-                        </td>
-                        <td align="right">
-                          <span style="display:inline-block;padding:3px 9px;border-radius:6px;background:#ffffff;border:1px solid ${bordeSuave};font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;font-weight:700;color:#081b3a;">
-                            ${escapar(datos.codigo)}
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-                    <h1 style="margin:10px 0 6px 0;font-size:21px;line-height:1.25;font-weight:700;color:#081b3a;">
-                      ${escapar(titulo)}
-                    </h1>
-                    <p style="margin:0;font-size:14px;line-height:1.55;color:#334155;">
-                      Hola <strong>${escapar(datos.destinatarioNombre)}</strong>: ${escapar(resumen)}
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          ${comentarioHtml}
-
-          <!-- RESUMEN DEL CIERRE -->
-          <tr>
-            <td style="padding:0 23px 16px 23px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  ${tarjetaMetrica('Tubería / Tramo', tuberiaTexto, tuberiaSub)}
-                  ${tarjetaMetrica('Evento cerrado', tipoLegible, eventoSub)}
-                </tr>
-                <tr>
-                  ${tarjetaMetrica('Atendida por', datos.cerradaPor, `${rolAtendio} · Duración: ${duracion}`, acento)}
-                  ${tarjetaMetrica('Cerrada el', fechaCierre, `Detectada: ${fechaInicio}`)}
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- ESTADO DE ACTUADORES -->
-          <tr>
-            <td style="padding:0 28px 24px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#06142e;border-radius:10px;">
-                <tr>
-                  <td style="padding:12px 16px;">
-                    <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#34d399;text-transform:uppercase;">
-                      Estado actual de los actuadores
-                    </div>
-                    <div style="margin-top:4px;font-size:13px;color:#e2edf8;line-height:1.45;">
-                      ${escapar(estadoSistema)}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- BOTÓN CTA -->
-          <tr>
-            <td align="center" style="padding:0 28px 28px 28px;">
-              <a href="${escapar(datos.dashboardUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;background-color:#081b3a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;border-radius:10px;border:2px solid #34d399;">
-                Ver bitácora en HydroSense &rarr;
-              </a>
-            </td>
-          </tr>
-
-          <!-- PIE DE CORREO -->
-          <tr>
-            <td style="background:#f8fafc;border-top:1px solid #e5eaf0;padding:16px 28px;">
-              <p style="margin:0 0 4px 0;font-size:12px;color:#475569;">
-                Enviado a <strong>${escapar(datos.destinatarioNombre)}</strong> (${escapar(datos.destinatarioCorreo)}) &middot; Rol: ${escapar(rolDest)}
-              </p>
-              <p style="margin:0;font-size:11px;color:#8594a7;">
-                HydroSense &middot; Sistema IoT de Detección de Fugas &middot; Confirmación automática de cierre de alerta.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`
+  const html = envoltorioHtml({
+    subject,
+    preheader: resumen,
+    colorBarra: colorEstado,
+    codigo: datos.codigo,
+    etiquetaEstado,
+    colorEstado,
+    titulo,
+    resumen,
+    bloqueExtra: comentarioHtml,
+    filas,
+    textoBoton: 'Ver bitácora en HydroSense',
+    dashboardUrl: datos.dashboardUrl,
+    destinatarioNombre: datos.destinatarioNombre,
+    destinatarioCorreo: datos.destinatarioCorreo,
+    destinatarioRol: rolDest,
+  })
 
   const text = [
-    `HYDROSENSE — ${pillTexto} (${datos.codigo})`,
+    `HydroSense — ${datos.codigo} (${etiquetaEstado})`,
     titulo,
     '',
-    `Hola ${datos.destinatarioNombre}:`,
     resumen,
-    ...(datos.comentario ? ['', `Nota de cierre: "${datos.comentario}"`] : []),
+    ...(datos.comentario ? ['', `Nota: "${datos.comentario}" — ${datos.cerradaPor}`] : []),
     '',
-    `Tubería: ${tuberiaTexto} (${tuberiaSub})`,
-    `Evento: ${tipoLegible} (${eventoSub})`,
-    `Atendida por: ${datos.cerradaPor} (${rolAtendio}) | Duración: ${duracion}`,
-    `Cerrada: ${fechaCierre} (Detectada: ${fechaInicio})`,
-    `Estado de actuadores: ${estadoSistema}`,
+    ...filas.map(([k, v]) => `${k}: ${v}`),
     '',
-    `Dashboard: ${datos.dashboardUrl}`,
+    `Panel: ${datos.dashboardUrl}`,
   ].join('\n')
 
   return { subject, html, text }
