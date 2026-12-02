@@ -4,7 +4,7 @@ import { crearApp } from '../app.js'
 import { consultar, pool } from '../db/pool.js'
 import { publicar } from '../mqtt/cliente.js'
 import { estado } from '../services/estado.js'
-import { contar, enviar, esperarHasta, reiniciarBd, TOPICO } from './ayudas.js'
+import { contar, enviar, esperarHasta, PASS_GERENCIA, reiniciarBd, TOPICO } from './ayudas.js'
 
 vi.mock('../mqtt/cliente.js', () => ({ publicar: vi.fn(async () => undefined) }))
 
@@ -158,5 +158,27 @@ describe('panel oculto /api/control (sin login)', () => {
     const despues = await contar('lectura', "tipo = 'presion' AND calidad = 'sin_senal'")
     expect(antes).toBe(0)
     expect(despues).toBe(0)
+  })
+
+  it('al resolver la alerta desde el dashboard principal, el panel /control vuelve a normal y recupera la presión', async () => {
+    await request(app).post('/api/control/escenario').send({ escenario: 'fuga_critica', posicion_m: 1.5 }).expect(200)
+    const [abierta] = await consultar<{ id_alerta: number }>("SELECT id_alerta FROM alerta WHERE estado = 'activa'")
+    expect(abierta).toBeDefined()
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ correo: 'g@test.local', password: PASS_GERENCIA })
+      .expect(200)
+
+    await request(app)
+      .patch(`/api/alertas/${abierta!.id_alerta}`)
+      .set({ Authorization: `Bearer ${loginRes.body.token}` })
+      .send({ estado: 'resuelta', comentario: 'Atendida desde dashboard' })
+      .expect(200)
+
+    const { body } = await request(app).get('/api/control/estado').expect(200)
+    expect(body.escenario).toBe('normal')
+    expect(body.alertas_activas).toBe(0)
+    expect(body.presion_objetivo_kpa).toBeGreaterThanOrEqual(225)
   })
 })

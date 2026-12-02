@@ -43,6 +43,7 @@ let timerProgramado: NodeJS.Timeout | null = null
 let timerAutoNormal: NodeJS.Timeout | null = null
 let intervaloTick: NodeJS.Timeout | null = null
 let tickEnCurso = false
+let generacionEscenario = 0
 
 function redondear(n: number, dec = 1): number {
   const factor = 10 ** dec
@@ -258,6 +259,7 @@ async function cerrarAlertasAbiertas(opciones: { notificar: boolean; comentario:
 
 async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: number) {
   activo = true
+  generacionEscenario += 1
   limpiarTemporizadores()
 
   const geom = await obtenerGeometria()
@@ -277,7 +279,7 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
 
   if (nuevo === 'normal') {
     sirenaSilenciada = false
-    ultimaAccion = 'Operación normal restablecida'
+    ultimaAccion = 'Línea en operación normal'
     await inyectar('hydrosense/pi/deteccion', {
       ts: siguienteTs(),
       pinza: pinzaCercana,
@@ -297,7 +299,7 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
   }
 
   if (nuevo === 'ruido_externo') {
-    ultimaAccion = 'Golpe externo simulado (rechazado sin alarma)'
+    ultimaAccion = 'Perturbación acústica registrada y descartada'
     await emitirVibracionEscenario('ruido_externo')
     await inyectar('hydrosense/pi/deteccion', {
       ts: siguienteTs(),
@@ -312,7 +314,7 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
       escenario = 'normal'
       presionObjetivo = PRESION_NORMAL_KPA
       sincronizarFiltros()
-      ultimaAccion = 'Ruido externo filtrado; operación estable'
+      ultimaAccion = 'Perturbación filtrada · Línea estable'
       ultimoEventoEn = new Date().toISOString()
     }, DURACION_RUIDO_MS)
     return
@@ -324,8 +326,8 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
   const confianza = esCritica ? 0.97 : 0.89
   sirenaSilenciada = !esCritica
   ultimaAccion = esCritica
-    ? `Fuga crítica activada en ${posicionM} m`
-    : `Alerta preventiva (ámbar) activada en ${posicionM} m`
+    ? `Fuga crítica activa · ${posicionM} m`
+    : `Alerta preventiva activa · ${posicionM} m`
 
   // Si ya hay una alerta abierta de distinta severidad, la cerramos silenciosamente para permitir el cambio limpio (ej. Ámbar -> Crítica).
   const [abierta] = await consultar<{ id_alerta: number; severidad: string }>(
@@ -372,20 +374,25 @@ async function dispararEscenarioAhora(nuevo: EscenarioControl, nuevaPosM?: numbe
 async function ejecutarTick() {
   if (!activo || tickEnCurso) return
   tickEnCurso = true
+  const gen = generacionEscenario
+  const escenarioTick = escenario
   try {
-    if (simularPresion || escenario !== 'normal') {
+    if (simularPresion || escenarioTick !== 'normal') {
       await emitirPresion(false)
     }
-    if (escenario !== 'normal') {
-      await emitirVibracionEscenario(escenario)
-      if (escenario === 'fuga_critica' || escenario === 'fuga_preventiva') {
+    if (gen !== generacionEscenario) return
+    if (escenarioTick !== 'normal') {
+      await emitirVibracionEscenario(escenarioTick)
+      if (gen !== generacionEscenario) return
+      if (escenarioTick === 'fuga_critica' || escenarioTick === 'fuga_preventiva') {
         const geom = await obtenerGeometria()
+        if (gen !== generacionEscenario) return
         const pinzaCercana = Math.abs(posicionM - geom.posA) <= Math.abs(posicionM - geom.posB) ? 'A' : 'B'
         await inyectar('hydrosense/pi/deteccion', {
           ts: siguienteTs(),
           pinza: pinzaCercana,
           clase: 'fuga',
-          confianza: escenario === 'fuga_critica' ? 0.97 : 0.89,
+          confianza: escenarioTick === 'fuga_critica' ? 0.97 : 0.89,
           version_modelo: VERSION_MODELO_DEMO,
           posicion_estimada_m: posicionM,
         })
@@ -395,6 +402,38 @@ async function ejecutarTick() {
     log.aviso('Error en ciclo del simulador de control', error)
   } finally {
     tickEnCurso = false
+  }
+}
+
+/**
+ * Si un operador cierra la alerta de fuga desde el Dashboard principal (PATCH /api/alertas/:id),
+ * el simulador detiene la fuga simulada y recupera suavemente la presión normal para no reabrirla.
+ */
+export async function normalizarTrasCierreExterno() {
+  if (!activo || (escenario !== 'fuga_critica' && escenario !== 'fuga_preventiva')) return
+  const [abiertasFuga] = await consultar<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM alerta WHERE tipo = 'fuga' AND estado IN ('activa', 'en_atencion')",
+  )
+  if (Number(abiertasFuga?.n ?? 0) > 0) return
+
+  generacionEscenario += 1
+  limpiarTemporizadores()
+  escenario = 'normal'
+  sirenaSilenciada = false
+  presionObjetivo = await calcularObjetivoPresion('normal')
+  sincronizarFiltros()
+  ultimaAccion = 'Alerta resuelta desde el dashboard; presión en recuperación'
+  ultimoEventoEn = new Date().toISOString()
+
+  await inyectar('hydrosense/pi/deteccion', {
+    ts: siguienteTs(),
+    pinza: 'A',
+    clase: 'normal',
+    confianza: 0.99,
+    version_modelo: VERSION_MODELO_DEMO,
+  })
+  if (simularPresion) {
+    await emitirPresion(true)
   }
 }
 
@@ -503,7 +542,7 @@ export async function silenciarSirenaControl() {
     enviada = true
   }
   sirenaSilenciada = true
-  ultimaAccion = enviada ? 'Sirena silenciada (alerta y torreta siguen activas)' : 'Sirena silenciada (act01/MQTT sin conexión)'
+  ultimaAccion = enviada ? 'Señal sonora silenciada' : 'Señal sonora silenciada (actuador sin conexión)'
   ultimoEventoEn = new Date().toISOString()
   return obtenerEstadoControl()
 }
@@ -516,12 +555,12 @@ export async function actualizarConfigControl(cambios: {
   activo = true
   if (typeof cambios.simularPresion === 'boolean') {
     simularPresion = cambios.simularPresion
-    ultimaAccion = simularPresion ? 'Presión normal de fondo activada (~230 kPa)' : 'Simulación de presión de fondo desactivada'
+    ultimaAccion = simularPresion ? 'Presión de referencia activa (~2.30 bar)' : 'Lectura directa del sensor de presión'
     ultimoEventoEn = new Date().toISOString()
   }
   if (typeof cambios.soloAlertasControl === 'boolean') {
     soloAlertasControl = cambios.soloAlertasControl
-    ultimaAccion = soloAlertasControl ? 'Bloqueo de falsas alertas IA activado' : 'Detecciones externas de IA permitidas'
+    ultimaAccion = soloAlertasControl ? 'Control exclusivo de eventos activo' : 'Detecciones automáticas habilitadas'
     ultimoEventoEn = new Date().toISOString()
   }
   if (typeof cambios.posicionM === 'number' && Number.isFinite(cambios.posicionM)) {

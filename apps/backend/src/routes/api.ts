@@ -7,6 +7,7 @@ import { enviarComando, restablecerActuadores } from '../services/actuadores.js'
 import { enSegundoPlano } from '../services/alertas.js'
 import { hashPassword, iniciarSesion } from '../services/auth.js'
 import { invalidarCatalogo } from '../services/catalogo.js'
+import { normalizarTrasCierreExterno } from '../services/controlSim.js'
 import { estado } from '../services/estado.js'
 import { notificarCierreAlerta } from '../services/notificaciones.js'
 import { datetimeAIso, isoADatetime } from '../tiempo.js'
@@ -328,6 +329,7 @@ api.patch('/alertas/:id', async (req, res) => {
 
   let actuadoresRestablecidos = false
   if (resultado.cerrada) {
+    await normalizarTrasCierreExterno()
     const estadoFinal = nuevo as 'resuelta' | 'falsa_alarma'
     actuadoresRestablecidos = config.ACTUADORES_AUTO && resultado.alertasAbiertas === 0
     if (actuadoresRestablecidos) {
